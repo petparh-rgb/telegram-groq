@@ -3325,7 +3325,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceCredit=value=>new Intl.NumberFormat("ru-RU").format(Number.isSafeInteger(value)?value:0)+" ₵";
   const commerceStock=id=>commerceList(commerceState?.catalog).find(x=>x.id===id);
   const commerceContact=id=>commerceList(commerceState?.contacts).find(x=>x.id===id)?.name||"Персонаж";
-  const isBusinessOp=action=>["buy_business","business_role","business_staff"].includes(action);
+  const isBusinessOp=action=>["buy_business","business_role","business_staff","bank_investment"].includes(action);
   const cityHomeForBusiness=id=>["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","hometoilet","homebalcony"].includes(id);
   const businessSceneAllowed=()=>Boolean(businessStoryId&&transcriptData?.id===businessStoryId&&transcriptData.active&&
     !transcriptData.blocked&&!transcriptData.pendingTurnId&&!storyBusy&&!transcriptSending&&cityHomeForBusiness(transcriptData.stage?.id));
@@ -3339,7 +3339,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
     packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",cancelled:"Отозван",offered:"Ожидает ответа",accepted:"Принят"};
-  const commerceFailures={city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  const commerceFailures={bank_sale_not_yet_open:"Дождись публикации мэрии об условиях и причинах продажи.",bank_talk_to_sofia:"Сначала обсуди покупку с Софией дома.",city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
   function commerceButton(label,action,disabled=false,cls="secondary"){
     const node=element("button",label,cls);
     node.disabled=Boolean(disabled);
@@ -3630,7 +3630,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const journal=commerceList(s.wallet.journal).slice(-12).reverse();
       for(const row of journal){
         const plus=["capital","income","interest","business_income","transfer_in"].includes(row.kind);
-        const names={capital:"Пополнение",income:"Доход",business_income:"Прибыль бизнеса",interest:"Проценты на остаток",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта",business_purchase:"Покупка бизнеса",foundation_endowment:"Взнос в фонд"};
+        const names={capital:"Пополнение",income:"Доход",business_income:"Прибыль бизнеса",interest:"Проценты на остаток",transfer_in:"Входящий перевод",transfer_out:"Перевод",purchase:"Покупка",purchase_cart:"Покупка",taxi:"Такси",project_grant:"Поддержка проекта",business_purchase:"Покупка бизнеса",bank_investment:"Вложение в капитал банка",foundation_endowment:"Взнос в фонд"};
         const who=row.counterpartyId||row.beneficiaryId||(row.recipientId!==s.playerId?row.recipientId:null);
         const business=commerceList(s.businesses).find(b=>b.id===row.listingId);
         const receipt=commerceRow((names[row.kind]||"Операция")+(business?" · "+business.name:who?" · "+commerceContact(who):""),(plus?"+":"−")+commerceCredit(row.amount));
@@ -3648,6 +3648,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const city=s.municipalBudget;
       if(city){
         panel.append(commerceRow("Бюджет города",commerceCredit(city.available)));
+        if(city.bailout>0)panel.append(commerceRow("Помощь банку из бюджета","−"+commerceCredit(city.bailout)));
         if(city.bankClients)panel.append(commerceRow("Клиенты городского банка",new Intl.NumberFormat("ru-RU").format(city.bankClients)+" жителей"));
         if(city.saleIncome>0)panel.append(commerceRow("Поступление от продажи банка","+"+commerceCredit(city.saleIncome)));
         else if(city.shortfall>0)panel.append(commerceRow("Не хватает на запланированные расходы",commerceCredit(city.shortfall)));
@@ -3670,7 +3671,18 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       for(const b of commerceList(s.businesses).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned))){
         const row=commerceRow(b.name,b.owned?(b.owned.transferred?(b.owned.recipientId?"Подарено: "+commerceContact(b.owned.recipientId):"Передано Софии"):"В собственности Макса"):b.available?commerceCredit(b.price):"Не продаётся");
         row.append(element("p",b.details,"muted"));
-        if(b.id==="bank"&&city?.seller)row.append(element("p","Собственник и продавец: "+city.seller,"muted"));
+        if(b.id==="bank"&&city?.seller)row.append(element("p",(city.bankStage==="deficit"?"Собственник: ":"Собственник и продавец: ")+city.seller+
+          (city.bailout&&city.recoveryCapital?". Для восстановления отдельно потребуется "+commerceCredit(city.recoveryCapital)+".":"."),"muted"));
+        if(b.id==="bank"&&b.recovery){
+          const q=b.recovery;
+          row.append(element("p",q.status==="needs_capital"?"Банк ждёт вложений и не начисляет новую прибыль.":
+            q.status==="recovering"?"Восстановление до "+vacationDate(q.readyAt)+". Прибыль пока не начисляется.":
+            "Банк восстановлен. Новая прибыль учитывается по закрытым операционным дням.","muted"));
+          if(q.canInvest)row.append(commerceButton("Вложить в банк · "+commerceCredit(q.required),()=>quoteCommerce("bank_investment",
+            {amount:q.required,saleReceiptId:q.saleReceiptId},"Вложить "+commerceCredit(q.required)+
+            " со счёта Макса в капитал банка? Деньги не идут в бюджет города. Восстановление займёт 7 игровых дней."),
+            businessDisabled||q.required>s.wallet.balance));
+        }
         if(b.owned){
           row.append(element("p","Выручка: "+commerceCredit(b.owned.gross)+" · Расходы: "+commerceCredit(b.owned.costs),"muted"));
           row.append(element("p","Зачислено: "+commerceCredit(b.owned.paid)+" · Последний день: "+commerceCredit(b.owned.lastProfit),"muted"));
@@ -3685,7 +3697,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
                 const who=choice.value;
                 if(!people.some(p=>p.id===who))return;
                 quoteCommerce("business_role",{listingId:b.id,kind:"gift",recipientId:who},
-                  "Подарить «"+b.name+"»? Получатель: "+commerceContact(who)+". Этот житель станет владельцем и получит будущую прибыль.");
+                  "Подарить «"+b.name+"»? Получатель: "+commerceContact(who)+". Этот житель станет владельцем и получит будущую прибыль."+
+                    (b.recovery?.status==="needs_capital"?" Банк не приносит прибыли до восстановления; вложение потребуется отдельно.":""));
               },true);
               const assign=commerceButton(b.owned.managerId?"Сменить управляющего":"Назначить управляющим",()=>{
                 const who=choice.value;
@@ -3700,7 +3713,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
                   "Нанять сотрудника в «"+b.name+"»? "+commerceContact(who)+".");
               },true);
               choice.addEventListener("change",()=>{
-                gift.disabled=businessDisabled||!choice.value;assign.disabled=gift.disabled||choice.value===b.owned.managerId;
+                gift.disabled=businessDisabled||!choice.value;assign.disabled=businessDisabled||!choice.value||choice.value===b.owned.managerId;
                 hire.disabled=gift.disabled||commerceList(b.team?.employees).some(e=>e.id===choice.value);
               });
               row.append(commerceField("Житель",choice),gift,assign,hire);
@@ -3716,10 +3729,13 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
               row.append(staff);
             }
           }
+        }else if(b.storyBlock){
+          row.append(element("p",commerceFailures[b.storyBlock]||"Продажа пока недоступна.","muted"));
+          if(b.storyBlock==="bank_talk_to_sofia")row.append(element("p","В разговоре наедине дома спроси: «София, как думаешь, стоит ли купить банк?»","muted"));
         }else if(b.available){
-          row.append(element("p","Обычный день: около "+commerceCredit(b.dailyProfit)+" чистой прибыли","muted"),
+          row.append(element("p",b.id==="bank"?"Прибыль появится только после восстановления.":"Обычный день: около "+commerceCredit(b.dailyProfit)+" чистой прибыли","muted"),
             commerceButton("Купить",()=>quoteCommerce("buy_business",{listingId:b.id,price:b.price},
-              "Купить «"+b.name+"» за "+commerceCredit(b.price)+" со счёта Макса?"),businessDisabled||b.price>s.wallet.balance));
+              "Купить «"+b.name+"» за "+commerceCredit(b.price)+" со счёта Макса?"+(b.id==="bank"?" Эта сумма поступит городу; восстановление банка оплачивается отдельно.":"")),businessDisabled||b.price>s.wallet.balance));
         }
         panel.append(row);
       }

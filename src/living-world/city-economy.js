@@ -1,3 +1,4 @@
+import {cityBankRecoveryCapital} from "./bank-recovery.js";
 import {settleBusinessAccounts} from "./city-business-ownership.js";
 import {cityBusinessListing} from "./business-market-catalog.js";
 // Fictional currency only. The wallet ledger is authoritative; proposed
@@ -58,6 +59,8 @@ export function readEconomyAccounts(previous,w,realMs){
     t.category===t.listingId&&cityBusinessListing(t.listingId)?.kind===t.kind&&
     t.amount===cityBusinessListing(t.listingId).price&&key(t.recipientId)&&
     t.eventKey==="worldlife:"+w+":business:"+t.listingId){spent+=t.amount;}
+   else if(t.kind==="bank_investment"&&t.category==="bank_recovery"&&assetIdValid(t.saleReceiptId)&&
+    t.amount===cityBankRecoveryCapital&&t.eventKey==="worldlife:"+w+":bank-recovery:"+t.saleReceiptId){spent+=t.amount;}
    else if(t.kind==="project_grant"&&t.category==="project_grant"&&assetIdValid(t.grantId)&&t.amount>0&&t.eventKey==="worldlife:"+w+":player-project-grant:"+t.grantId){spent+=t.amount;}
    else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)&&(!Object.hasOwn(t,"beneficiaryId")||key(t.beneficiaryId)&&t.beneficiaryId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.requestId||""))){spent+=t.amount;}
    else if(t.kind==="taxi"&&t.category==="taxi_fare"&&assetIdValid(t.rideId)&&t.eventKey==="worldlife:"+w+":taxi:"+t.rideId&&Array.isArray(t.route)&&validTransportRoute(t.route,t.route[0],t.route.at(-1),t.cityAt)&&t.amount===taxiFare(t.route.length-1)){spent+=t.amount;}
@@ -303,6 +306,20 @@ export function debitPlayerBusiness({previous,characters,worldId,playerId,listin
 
 // Applies a confirmed, fixed-price project contribution to a reserved
 // project budget, not to the representative's personal account.
+export function debitPlayerBankRecovery({previous,characters,worldId,playerId,saleReceiptId,cityMs,realMs,sequence}={}){
+ const fail=reason=>({ok:false,reason,state:previous});
+ if(!assetIdValid(saleReceiptId)||!time(cityMs)||!Number.isSafeInteger(sequence))return fail("invalid_request");
+ const wallet=readPlayerWallet({previous,characters,worldId,playerId,realMs});
+ const rows=readEconomyAccounts(previous,worldId,realMs),a=rows?.find(x=>x.actorId===playerId);
+ const e="worldlife:"+worldId+":bank-recovery:"+saleReceiptId,amount=cityBankRecoveryCapital;
+ if(!a||!wallet||sequence!==wallet.nextSequence||a.lastRealAt!==null&&realMs<=a.lastRealAt||
+    a.journal.some(t=>t.eventKey===e))return fail("stale_request");
+ if(amount>a.balance||!money(a.spent+amount))return fail("insufficient_funds");
+ const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"bank_investment",category:"bank_recovery",saleReceiptId,
+  amount,balanceAfter:a.balance-amount,realAt:realMs,cityAt:cityMs};
+ a.balance-=amount;a.spent+=amount;a.lastRealAt=realMs;a.playerSequence=sequence;a.journal=[...a.journal,receipt].slice(-KEEP);
+ return {ok:true,receipt,state:{version:1,worldId,accounts:rows}};
+}
 export function debitPlayerProjectGrant({previous,characters,worldId,playerId,grantId,amount,cityMs,realMs,sequence}={}){
  const fail=reason=>({ok:false,reason,state:previous});
  if(!assetIdValid(grantId)||!time(cityMs)||!money(amount)||amount<1||!Number.isSafeInteger(sequence))return fail("invalid_request");

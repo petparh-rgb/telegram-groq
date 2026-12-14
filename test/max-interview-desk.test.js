@@ -67,7 +67,7 @@ test("actual Max inbox: two refusals, delayed follow-ups, sharp question, exact 
  assert.equal(x.provider(),0);
  const opts={world:x.get(),worldId,roster,news:true,cityMs:x.now()+45*60000,realMs:x.now()+45*60000,includeDiscussionTopics:true};
  const feed=readCitySocial(opts);
- assert.equal(feed.posts[0].title,post.title);
+ assert.equal(feed.posts[0].title,post.title.replace("с Максом","с Максимом"));
  const comments=advanceResidentSocialComments({...opts,newsPosts:feed.posts});
  const read=readCitySocial({...opts,world:{...x.get(),city_social_resident_comments:comments}});
  assert.equal(read.posts[0].comments?.[0]?.author,other.name,"another resident, not the journalist, comments after publication");

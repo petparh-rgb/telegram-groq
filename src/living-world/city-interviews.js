@@ -1,6 +1,7 @@
 import {municipalBankField,readMunicipalBankBudget} from "./municipal-bank-sale.js";
 // Interview actions are part of the simulator's commit, never inferred
 // from acceptance, plans or a model writing that two people met.
+import {bankStoryVisibility} from "./bank-story-rollout.js";
 import {readCityClock,cityClockPending} from "../city-clock.js";
 import {groupPlanId} from "../city-group-plans.js";
 import {projectWorldLocation} from "../city-world-location.js";
@@ -10,7 +11,7 @@ import {advancePublicInvitations} from "./public-invitations-bridge.js";
 import {readConfirmedPlanPresence} from "./live-activity.js";
 
 const M=60_000,H=60*M,D=24*H,MAX=24;
-const phases=new Set(["invited","asked","completed","missed"]);
+const phases=new Set(["invited","asked","completed","missed","rescheduled"]);
 const key=v=>typeof v==="string"&&/^[a-zA-Z0-9_-]{1,80}$/u.test(v)&&!["__proto__","constructor","prototype","max","__player__"].includes(v);
 const eventKey=v=>typeof v==="string"&&/^[a-zA-Z0-9_:-]{1,100}$/u.test(v);
 const planKey=v=>typeof v==="string"&&/^[a-f0-9]{32}$/u.test(v);
@@ -30,10 +31,10 @@ const bankSaleTopic="vetrov_bank_sale";
 const topics=Object.freeze({
  [bankSaleTopic]:{
   role:"vetrov",title:"Интервью с Андреем Ветровым: зачем город продаёт банк",topic:"interview-bank",illustration:"darya-interview",
-  ask:"Почему вы решили продать городской банк? И что это означает для сорока тысяч клиентов?",
-  answer:"Причина в дефиците городского бюджета. Мы продаём банковский бизнес, а не деньги вкладчиков. Сам переход собственности не меняет остатки на счетах.",
-  followUp:"Вы давно дружите с Максом. Как жителям убедиться, что он не получил условий, которых не было бы у другого покупателя?",
-  followAnswer:"Смотреть надо на оценку банка, условия продажи и итоговую цену. Моя дружба с Максом не заменяет эти документы. Я готов отвечать за решение мэрии.",
+  ask:"Город спас банк из бюджета и получил дефицит. Почему жители должны поверить, что продажа была лучшим решением для сорока тысяч клиентов?",
+  answer:"Мы выделили 30 миллионов кредитов, чтобы банк не обанкротился. После этого городу не хватает 27 миллионов на запланированные расходы. Цена продажи идёт городу; для восстановления банку отдельно нужен капитал нового владельца. Смена владельца не меняет остатки на счетах.",
+  followUp:"Вы давно дружите с Максимом. Гранов обвиняет вас в том, что вы намеренно довели банк до кризиса ради личного вознаграждения. Какие документы позволят жителям это проверить?",
+  followAnswer:"Я отрицаю, что довёл банк до кризиса или получал за продажу вознаграждение. Смотрите отчётность банка до помощи, решение мэрии о выделении денег, независимую оценку и договор. Моя дружба с Максимом не заменяет этих документов.",
   report:"Дарья Лебедева расспросила Андрея Ветрова о дефиците, положении клиентов банка и том, как город может проверить условия сделки. Это ответы Ветрова, а не доказательство отсутствия или наличия привилегий.",
  },
  restaurant_funding:{
@@ -108,6 +109,14 @@ const guestFor=(topic,characters,expected)=>{
  return role(characters,target);
 };
 const topicLines=topic=>[topic.ask,topic.answer,...(topic.followUp?[topic.followUp,topic.followAnswer]:[])];
+const originalBankLines=[
+ "Почему вы решили продать городской банк? И что это означает для сорока тысяч клиентов?",
+ "Причина в дефиците городского бюджета. Мы продаём банковский бизнес, а не деньги вкладчиков. Сам переход собственности не меняет остатки на счетах.",
+ "Вы давно дружите с Максом. Как жителям убедиться, что он не получил условий, которых не было бы у другого покупателя?",
+ "Смотреть надо на оценку банка, условия продажи и итоговую цену. Моя дружба с Максом не заменяет эти документы. Я готов отвечать за решение мэрии.",
+];
+const existingLines=r=>r.topic===bankSaleTopic&&r.turns?.[0]?.text===originalBankLines[0]?
+ originalBankLines:topicLines(topics[r.topic]);
 function sources(world,worldId,cityMs){
  const projects=readPublicProjectFundingNews({world,worldId,cityMs});
  const confirmed=projects.flatMap(e=>e.title==="Макс поддержал проект: Освещение аллей городского парка"?
@@ -117,9 +126,10 @@ function sources(world,worldId,cityMs){
   .filter(e=>e.discussionTopic==="cafe"&&e.title==="Кафе закрыло террасу из-за ветра")
   .map(e=>({id:e.key,at:e.at,topic:"cafe_wind"}));
  const b=world?.[municipalBankField],budget=readMunicipalBankBudget({world,worldId,cityMs});
- const start=b?.announcedAt+6*H;
+ const step=bankStoryVisibility({world,worldId,cityMs});
+ const start=step.staged?step.claimAt:b?.announcedAt+6*H;
  const bank=budget&&b?.worldId===worldId&&b.incumbent?.id===vetrovId&&stamp(start)&&start<=cityMs
-   ? [{id:"bank-sale-vetrov-"+b.announcedAt,at:start,topic:bankSaleTopic}] : [];
+   ? [{id:(step.staged?"bank-sale-vetrov-sequenced-":"bank-sale-vetrov-")+(step.staged?start:b.announcedAt),at:start,topic:bankSaleTopic}] : [];
  return [...bank,...confirmed,...cafe].filter(e=>eventKey(e.id)&&stamp(e.at)&&e.at<=cityMs);
 }
 // A weekly editorial topic can be proposed even on a quiet news day. A
@@ -148,8 +158,8 @@ function readLedger(world,worldId){
      !key(r.hostId)||!key(r.guestId)||r.hostId===r.guestId||plans.has(r.planId)||used.has(r.sourceId)||
      !stamp(r.sourceAt)||!stamp(r.createdCityAt)||r.sourceAt>r.createdCityAt||!stamp(r.endCityAt)||r.createdCityAt>=r.endCityAt||
      !Array.isArray(r.turns)||r.turns.length>topicLines(topics[r.topic]).length)return null;
-   const lines=topicLines(topics[r.topic]);
-  if(r.status==="invited"&&r.turns.length!==0||r.status==="asked"&&(r.turns.length<1||r.turns.length>=lines.length)||
+   const lines=existingLines(r);
+  if(["invited","rescheduled"].includes(r.status)&&r.turns.length!==0||r.status==="asked"&&(r.turns.length<1||r.turns.length>=lines.length)||
      r.status==="completed"&&r.turns.length!==lines.length||r.status==="missed"&&r.turns.length>=lines.length)return null;
   for(let i=0;i<r.turns.length;i++){
    const t=r.turns[i],p=r.turns[i-1];
@@ -198,8 +208,12 @@ export function advanceCityInterviews({world,worldId,characters,realMs,cityMs,al
     world.pending_incoming_call||cityClockPending(world)||readCityClock(world.city_clock)?.paused)return world;
  const previous=readLedger(world,worldId);if(!previous)return world;
  let changed=false;
+ const stage=bankStoryVisibility({world,worldId,cityMs});
  const items=previous.map(r=>{
   if(!isUnfinished(r))return r;
+  if(stage.staged&&r.topic===bankSaleTopic&&r.status==="invited"&&r.sourceId.startsWith("bank-sale-vetrov-")&&!r.sourceId.startsWith("bank-sale-vetrov-sequenced-")){
+   changed=true;return {...r,status:"rescheduled"};
+  }
   const invitation=invitationOf(world,r);
   if(cityMs>=r.endCityAt||["declined","expired"].includes(invitation?.status)){
    changed=true;return {...r,status:"missed"};
@@ -212,7 +226,7 @@ export function advanceCityInterviews({world,worldId,characters,realMs,cityMs,al
    changed=true;
    return {...r,status:"asked",turns:[{actorId:r.hostId,text:topic.ask,realAt:realMs,cityAt:cityMs}]};
   }
-  const prior=r.turns.at(-1),i=r.turns.length,lines=topicLines(topic);
+  const prior=r.turns.at(-1),i=r.turns.length,lines=existingLines(r);
   if(realMs-prior.realAt<M||cityMs<=prior.cityAt)return r;
   changed=true;
   return {...r,status:i+1===lines.length?"completed":"asked",
@@ -241,7 +255,8 @@ export function advanceCityInterviews({world,worldId,characters,realMs,cityMs,al
 
 export function cityInterviewsWorkDue(world,worldId,cityMs){
  const items=readLedger(world,worldId);
- return !!items?.some(r=>isUnfinished(r)&&(cityMs>=r.endCityAt||
+ const stage=bankStoryVisibility({world,worldId,cityMs});
+ return !!items?.some(r=>isUnfinished(r)&&(stage.staged&&r.topic===bankSaleTopic&&r.status==="invited"&&!r.sourceId.startsWith("bank-sale-vetrov-sequenced-")||cityMs>=r.endCityAt||
    (invitationOf(world,r)?.status==="accepted"&&cityMs>=date(invitationOf(world,r).plan.starts_at))));
 }
 
@@ -253,7 +268,10 @@ export function readCityInterviewNews({world,worldId,roster,cityMs}={}){
  return (readLedger(world,worldId)||[]).filter(r=>{
   if(r.status!=="completed"||r.hostId!==journalist.id||guestFor(r.topic,roster,r.guestId)?.id!==r.guestId)return false;
   const source=support.get(r.sourceId),publicationAt=r.turns.at(-1).cityAt+20*M;
-  return !!source&&source.topic===r.topic&&source.at===r.sourceAt&&publicationAt<=cityMs&&cityMs-publicationAt<=7*D;
+  const staged=bankStoryVisibility({world,worldId,cityMs});
+  const oldBank=r.topic===bankSaleTopic&&staged.staged&&!r.sourceId.startsWith("bank-sale-vetrov-sequenced-")&&
+   r.sourceId==="bank-sale-vetrov-"+world?.[municipalBankField]?.announcedAt&&r.sourceAt===world[municipalBankField].announcedAt+6*H;
+  return (source?.topic===r.topic&&source.at===r.sourceAt||oldBank&&staged.revealed)&&publicationAt<=cityMs&&cityMs-publicationAt<=7*D;
  }).sort((a,b)=>b.turns.at(-1).cityAt-a.turns.at(-1).cityAt).slice(0,4).map(r=>{
   const topic=topics[r.topic];
   const guest=guestFor(r.topic,roster,r.guestId);

@@ -1,3 +1,4 @@
+import {readBankRecovery} from "./bank-recovery.js";
 import {businessMarket,cityBusinessListing} from "./business-market-catalog.js";
 import {getCityLocation} from "../city-navigation.js";
 
@@ -37,7 +38,8 @@ export function transferPlayerAgency(world,worldId,cityMs,receiptId,recipientId)
 export function transferBusiness({world,worldId,playerId,listingId,recipientId,cityMs}){
  const l=ledger(world,worldId,playerId),e=l?.entries?.[listingId],offer=cityBusinessListing(listingId);
  if(!l||!commercial(offer)||!valid(e,cityMs)||e.transferredAt!==undefined||!residentKey(recipientId)||recipientId===playerId)return null;
- const completed=bookDays(offer,e,Math.floor(cityMs/businessDay)-1);
+ const recovery=listingId==="bank"?readBankRecovery({world,worldId,cityMs}):null;
+ const completed=bookBusinessDays(offer,e,Math.floor(cityMs/businessDay)-1,recovery);
  const archived={gross:completed.gross,costs:completed.costs,paid:completed.paid,lastProfit:completed.lastProfit};
  return {...world,[field]:{...l,entries:{...l.entries,[listingId]:{...completed,transferredAt:cityMs,recipientId,
   maxReserve:completed.balance,archived,managerId:null,appointedAt:null}}}};
@@ -123,6 +125,13 @@ function bookDays(offer,e,last){
  const day=netDay(offer,last);
  return {...e,through:last,gross:e.gross+gross,costs:e.costs+costs,balance:e.balance+gross-costs,lastProfit:day.gross-day.costs};
 }
+function bookBusinessDays(offer,e,last,recovery){
+ if(!recovery)return bookDays(offer,e,last);
+ if(recovery.status!=="operational")return e;
+ const firstUsable=Math.floor(recovery.readyAt/businessDay);
+ if(last<=firstUsable)return e;
+ return bookDays(offer,e.through<firstUsable?{...e,through:firstUsable}:e,last);
+}
 export function readCityBusinesses({world,worldId,playerId,cityMs}){
  const l=ledger(world,worldId,playerId);
  if(!l)return [];
@@ -136,8 +145,10 @@ export function readCityBusinesses({world,worldId,playerId,cityMs}){
     balance:transferred?e.maxReserve??e.balance:e.balance,
     nextCloseAt:transferred?null:(e.through+2)*businessDay,transferred,
     recipientId:transferred?e.recipientId??null:null,managerId:transferred?null:e.managerId??null}:null;
+  const recovery=offer.id==="bank"?readBankRecovery({world,worldId,cityMs}):null;
   return {id:offer.id,name:offer.name,locationId:offer.locationId,price:offer.price,details:offer.details,
-    dailyProfit:offer.turnover-offer.cost,owned,available:!businessAvailability(world,worldId,playerId,offer.id)};
+    dailyProfit:offer.id==="bank"&&recovery?.status!=="operational"?0:offer.turnover-offer.cost,owned,
+    ...(recovery?{recovery}:{}),available:!businessAvailability(world,worldId,playerId,offer.id)};
  });
 }
 const owner=(l,e)=>e.transferredAt===undefined?l.ownerId:e.recipientId;
@@ -153,9 +164,14 @@ export function businessSettlementDue({world,worldId,cityMs}){
   const a=wallets?.find?.(a=>a.actorId===id);
   return a?a.balance<maxMoney&&a.earned<maxMoney:Array.isArray(wallets)&&wallets.length<100;
  };
- return Object.values(l.entries).some(e=>valid(e,cityMs)&&
-  (residentKey(owner(l,e))&&(e.transferredAt??0)<=cityMs&&e.through<Math.floor(cityMs/businessDay)-1||
-   canPay(owner(l,e))&&e.balance>reserve(e)||canPay(l.ownerId)&&reserve(e)>0));
+ return Object.entries(l.entries).some(([id,e])=>{
+  if(!valid(e,cityMs))return false;
+  const recovery=id==="bank"?readBankRecovery({world,worldId,cityMs}):null;
+  const last=Math.floor(cityMs/businessDay)-1;
+  const ready=!recovery||recovery.status==="operational"&&last>Math.floor(recovery.readyAt/businessDay);
+  return ready&&residentKey(owner(l,e))&&(e.transferredAt??0)<=cityMs&&e.through<last||
+    canPay(owner(l,e))&&e.balance>reserve(e)||canPay(l.ownerId)&&reserve(e)>0;
+ });
 }
 export function settleBusinessAccounts({world,worldId,playerId,cityMs,pay}){
  if(!businessSettlementDue({world,worldId,cityMs}))return world;
@@ -173,7 +189,8 @@ export function settleBusinessAccounts({world,worldId,playerId,cityMs,pay}){
   const offer=cityBusinessListing(id);
   if(!commercial(offer)||!valid(e,cityMs))continue;
   const who=owner(l,e);
-  const current=residentKey(who)&&(e.transferredAt??0)<=cityMs?bookDays(offer,e,last):e;
+  const recovery=id==="bank"?readBankRecovery({world,worldId,cityMs}):null;
+  const current=residentKey(who)&&(e.transferredAt??0)<=cityMs?bookBusinessDays(offer,e,last,recovery):e;
   if(current!==e){changed=true;entries[id]=current;}
   const kept=reserve(current);
   insert(l.ownerId,id,kept,true);

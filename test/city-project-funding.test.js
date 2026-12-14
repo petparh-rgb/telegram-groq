@@ -76,7 +76,7 @@ test("the public project changes Max's recognition and respect, and produces one
  const marks=readSponsorshipSignals({...core,actorId:roman});
  assert.equal(marks.recognition,18);assert.equal(marks.respect,12);assert.equal(marks.loyalty,0);
  const feed=readCitySocial({...core,roster:characters,news:true});
- assert.equal(feed.posts.filter(p=>p.title.includes("Макс поддержал")).length,1);
+ assert.equal(feed.posts.filter(p=>p.title.includes("Максим поддержал")).length,1);
  assert.match(feed.posts[0].text,/работы ещё не подтверждены/u);
  assert.doesNotMatch(feed.posts[0].text,/650\s?000|100005000/u);
  assert.match(formatProjectFundingContext({...core,actorId:roman}),/спонсор развития города/u);

@@ -71,6 +71,9 @@ export function retainEngagedResidentPosts({world,worldId,roster,realMs,cityMs,e
  const items=[...previous,...fresh].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).slice(-MAX_RETAINED_POSTS);
  return {...world,city_social_retained_posts:{version:1,worldId,items}};
 }
+// Public editorial copy uses the full given name, not the private nickname.
+const publicMaxName=Object.freeze({Макс:"Максим",Макса:"Максима",Максу:"Максиму",Максом:"Максимом",Максе:"Максиме"});
+const newsroomName=value=>typeof value==="string"?value.replace(/(?<![\p{L}\p{N}_])Макс(?:ом|а|у|е)?(?![\p{L}\p{N}_])/gu,name=>publicMaxName[name]??name):value;
 export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,news=false,extraPublications=[],availableGiftScenes,includeDiscussionTopics=false,includeBackgroundEngagement=false}){
  const blank={posts:[],authors:[],creatorId:null,mature:false};
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return blank;
@@ -86,7 +89,8 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
  };
  if(news){
   const feed=readCityNews({world,worldId,roster,cityMs,id:digest,liked});
-  return {...feed,posts:collect(feed.posts).map(p=>{
+  return {...feed,posts:collect(feed.posts).map(raw=>{
+   const p={...raw,title:newsroomName(raw.title),text:newsroomName(raw.text)};
    const reply=editorial.find(r=>r.mode==="comment"&&r.postId===p.id);
    return reply?{...p,comments:[{id:reply.id,author:"София",text:reply.text},...(p.comments??[])]}:p;
   })};

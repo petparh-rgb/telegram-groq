@@ -37,7 +37,7 @@ test("Daria interviews only Vetrov on the bank sale; no press story before a com
  const publication=news(w,start+23*MIN);
  assert.equal(publication.length,1);
  assert.match(publication[0].text,/сорока тысяч клиентов/u);
- assert.match(publication[0].text,/давно дружите с Максом/u);
+ assert.match(publication[0].text,/давно дружите с Максимом/u);
  assert.doesNotMatch(publication[0].text,/Макс:|Гранов:/u);
  assert.equal(news(w,start+24*MIN,[{...mayor,citySchedule:{profile_key:"city-former-mayor"}},journalist,{...granov,citySchedule:{profile_key:"city-mayor"}},max]).length,1);
 });
