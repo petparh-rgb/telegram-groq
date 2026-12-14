@@ -5,7 +5,7 @@ import {bankConsultationLine,bankStoryVisibility,isBankConsultationQuestion,reco
 import {isMunicipalMemoryQuestion,projectCityElectionRole,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
 import {isBusinessCommerceAction} from "./living-world/commerce-phone.js";
 import {isEmployerQuestion,isPublicBusinessQuestion,readWorkerJobs,replyFromEmployerMemory,replyFromPublicBusinessOwnership} from "./living-world/city-business-staff.js";
-import {readSofiaCareerReputation,replyFromSofiaCareerMemory,sofiaCareerQuestion} from "./living-world/sofia-career-memory.js";
+import {formatSofiaCareerMemory,readSofiaCareerReputation,replyFromSofiaCareerMemory,sofiaCareerQuestion} from "./living-world/sofia-career-memory.js";
 import {readResidentBusinesses} from "./living-world/city-business-ownership.js";
 import {careerHomeStory,readSofiaCareer,sofiaCareerField,prepareSofiaCareerDream,careerDreamQuestion,maxAgencyProposal,sofiaAgencyDreamLine,careerOfferLine,careerPhoneOffer,purchaseCareerListing,finalizeSofiaCareer,sofiaCareerProfession} from "./living-world/sofia-career.js";
 import {cityBusinessListing} from "./living-world/business-market-catalog.js";
@@ -3351,6 +3351,7 @@ ${story._verifiedCityPlace?"[[KEEP:VERIFIED_CITY_PLACE]]"+story._verifiedCityPla
 ${story._cityCastPlace||""}
 ${storyGift?.context ? "[[KEEP:VERIFIED_CITY_GIFT]]"+storyGift.context+"[[/KEEP]]" : ""}
 ${outfit?.context ? "[[KEEP:VERIFIED_CITY_OUTFIT]]"+outfit.context+"[[/KEEP]]" : ""}
+${ownSofia&&story._sofiaCareerFacts?"[[KEEP:SOFIA_CAREER_FACTS]]"+story._sofiaCareerFacts+"[[/KEEP]]":""}
 Служебные пометки [ID: ...] нужны только для различения персонажей и никогда не входят в ответ.
 \n\n${sceneInstructionContext}
 \n\n${buildFreeChatContext(story)}
@@ -4061,6 +4062,7 @@ ${story._verifiedCityPlace||""}
 ${story._cityCastPlace||""}
 ${storyGift?.context||""}
 ${outfit?.context||""}
+${ownSofia?story._sofiaCareerFacts||"":""}
 Не выводи служебные ID или подписи участников.
 НАКОПЛЕННАЯ ПАМЯТЬ ТЕКУЩЕЙ СЦЕНЫ:
 ${sceneState || "Снимок ещё не создан; используй только факты из журнала."}
@@ -5102,9 +5104,13 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     return;
   }
   if(await handleSofiaCareerDialogue(ctx,story,persistedUserMessage,text,generationMode))return true;
+  delete story._sofiaCareerFacts;
   if(ctx.miniStory&&story.world_id&&story.characters.some(c=>String(c.id)===citySofiaId)){
-    const scope=String(story.world_id);
-    const career=readSofiaCareer((await readCityClockState(scope))?.world_state,scope);
+    const scope=String(story.world_id),world=(await readCityClockState(scope))?.world_state;
+    const career=readSofiaCareer(world,scope),clock=readCityClock(world?.city_clock);
+    if(clock&&!cityClockPending(world))story._sofiaCareerFacts=formatSofiaCareerMemory({
+      world,worldId:scope,actorId:citySofiaId,cityMs:cityTimeAt(clock,Date.now()).getTime(),
+    });
     if(career.agency)story.characters=story.characters.map(c=>sofiaCareerProfession(career,c));
   }
   if (ctx.miniResumeTurn) {

@@ -84,3 +84,19 @@ test("direct career recall in the phone inbox survives provider outage",async()=
  assert.match(reply?.text,/«Линия» теперь моя/);
  assert.ok(reply.contextKey.includes("МОЯ ПАМЯТЬ О КАРЬЕРЕ"));
 });
+
+test("Sofia knows Max gave her the agency but cannot show it before her own verified visit",()=>{
+ const question="Ты уже была в агентстве?";
+ assert.match(recall(original,question),/Ты же сам подарил.*ещё не успела.*съездим вместе/u);
+ assert.match(recall(original,"Покажешь агентство?"),/ещё не успела/u);
+ assert.match(career(original),/не предлагай показать/u);
+ const fake=approach(original,cityMs);
+ fake.living_world_execution.journal[0].worldId="other";
+ assert.match(recall(fake,question),/ещё не успела/u);
+ const visited=approach(original,cityMs);
+ assert.doesNotMatch(career(visited),/не предлагай показать/u);
+ const recorded=advanceSofiaCareerMemory(at(visited));
+ assert.equal(recorded.city_sofia_career_memory.firstAgencyVisit.arrivalId,"lw-1");
+ const after={...recorded,living_world_execution:{journal:[]}};
+ assert.doesNotMatch(career(after),/не предлагай показать/u);
+});
