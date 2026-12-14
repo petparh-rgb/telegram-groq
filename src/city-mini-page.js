@@ -7,7 +7,7 @@ import {cityHolidayArt} from "./city-holiday-art.js";
 import {kiraProfileLook} from "./city-character-cutouts.js";
 import {rankCityPhoneContacts} from "./city-phone-contact-order.js";
 import {kiraId} from "./city-executive-assistant.js";
-import {citySofiaAvatarLook} from "./city-character-cutouts.js";
+import {citySofiaAvatarLook,citySofiaCanonicalAvatarLook} from "./city-character-cutouts.js";
 import {showerAngles} from "./city-shower-scene.js";
 import {cityFriendWardrobe,defaultCityFriendLook} from "./city-friend-wardrobe.js";
 import {defaultSofiaOutfit} from "./city-sofia-outfit-context.js";
@@ -1061,7 +1061,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(!id||!hasCityIdentity()||typeof URL.createObjectURL!=="function"){unavailable?.();return;}
     const style=sofiaCutoutLook(id,location);
     const avatar=frame==="head"&&(id===sofiaId||kiraHead)&&override===undefined;
-    const look=avatar?${JSON.stringify(citySofiaAvatarLook)}:override!==undefined?override:(style&&turned?style+"-turn":style)||defaultFriendLook(friendWardrobe,id,location);
+    const look=avatar?(id===sofiaId?${JSON.stringify(citySofiaCanonicalAvatarLook)}:${JSON.stringify(citySofiaAvatarLook)}):override!==undefined?override:(style&&turned?style+"-turn":style)||defaultFriendLook(friendWardrobe,id,location);
     const key=look?id+":"+look:id;
     if(!loadedCharacterCutouts.has(key)){
       if(loadedCharacterCutouts.size>=132){unavailable?.();return;}
