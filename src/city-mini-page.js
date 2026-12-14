@@ -1053,6 +1053,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(id!==sofiaId||!location)return null;
     return selectedSofiaLook||defaultCitySofiaOutfit(location);
   }
+  // Outfit art revision: Sofia studio face 23. Refresh already loaded sprite images.
   function pictureForCityCharacter(person,frame,change,location,turned=false,override,unavailable){
 
     const kiraHead=frame==="head"&&(person?.characterId||person?.id)===phonePins[1];
