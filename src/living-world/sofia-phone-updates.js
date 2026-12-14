@@ -5,7 +5,7 @@ export const cityPhoneCallsOnly=true;
 export const sofiaPhoneUpdateField="city_sofia_phone_updates";
 const H=3600000,MAX=24;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
-const source=/^(?:career:[a-z0-9_-]{1,60}|municipal:bank-concern|spouse:[a-f0-9]{24}|interview:[a-f0-9]{32})$/u;
+const source=/^(?:career:[a-z0-9_-]{1,60}|municipal:bank-concern|spouse:[a-f0-9]{24}|confidence:[a-f0-9]{24}|interview:[a-f0-9]{32})$/u;
 const time=n=>Number.isSafeInteger(n)&&n>=0;
 const message=s=>typeof s==="string"&&s.length>0&&s.length<=360&&!/[\x00-\x1f\x7f]/u.test(s);
 function list(world,worldId){
