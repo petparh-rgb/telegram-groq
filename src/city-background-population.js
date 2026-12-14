@@ -1,6 +1,6 @@
-// Abstract households, not entries in the resident registry. Pure function of
+// Aggregate residents, not entries in the resident registry. Pure function of
 // the game calendar; never materializes characters, coordinates or journeys.
-const households=Object.freeze({residential:2010,prestige:390});
+const populationByDistrict=Object.freeze({residential:50_250,prestige:9_750});
 const weights=(h,weekend)=>{
  if(h<6)return weekend?[3,92,4,1]:[3,94,2,1];
  if(h<9)return weekend?[8,77,6,9]:[31,53,4,12];
@@ -11,7 +11,7 @@ const weights=(h,weekend)=>{
 };
 export function readCityBackgroundPopulation(cityNow){
  if(!(cityNow instanceof Date)||!Number.isFinite(cityNow.getTime()))return null;
- const total=Object.values(households).reduce((a,b)=>a+b,0),h=cityNow.getUTCHours();
+ const total=Object.values(populationByDistrict).reduce((a,b)=>a+b,0),h=cityNow.getUTCHours();
  const day=cityNow.getUTCDay(),weekend=day===0||day===6;
  const current=weights(h,weekend),next=weights((h+1)%24,h===23?(day===5||day===6):weekend);
  const minute=cityNow.getUTCMinutes()/60;
