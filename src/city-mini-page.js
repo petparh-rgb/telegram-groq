@@ -33,7 +33,7 @@ export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Новоленд · Memory AI</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<meta name="city-ui-build" content="__CITY_UI_BUILD__">
+<meta id="city-ui-build" name="city-ui-build" content="__CITY_UI_BUILD__">
 <script defer src="/city-app.js"></script>
 <style>
 ${cityGiftArtCss}
@@ -4773,7 +4773,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   });
   // A restored PWA or Telegram webview can retain a running old document.
   // Never reload unsaved input or interrupt an active conversation.
-  const uiBuild=document.querySelector('meta[name="city-ui-build"]')?.content;
+  const uiBuild=byId("city-ui-build")?.content;
   let latestUiBuild="",lastUiCheck=0;
   async function checkCityUiBuild(){
     if(!/^[a-f0-9]{32}$/u.test(uiBuild||"")||document.hidden||Date.now()-lastUiCheck<15000)return;
@@ -4788,9 +4788,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       }
     }catch{}
   }
-  window.addEventListener("pageshow",checkCityUiBuild);
-  document.addEventListener("visibilitychange",checkCityUiBuild);
-  byId("city-ui-update-button").addEventListener("click",()=>{
+  window.addEventListener?.("pageshow",checkCityUiBuild);
+  document.addEventListener?.("visibilitychange",checkCityUiBuild);
+  byId("city-ui-update-button")?.addEventListener("click",()=>{
     if(!latestUiBuild)return;
     const url=new URL(location.href);
     url.searchParams.set("v",latestUiBuild);
