@@ -119,6 +119,16 @@ test("Sofia's verified appointment is public and the bank is her primary weekday
  assert.match(column.title,/очередная игрушка/);
  assert.match(formatPublicBusinessOwnership(context),/София — действующая управляющая/);
  assert.match(replyFromPublicBusinessOwnership({...context,question:"Кто управляет банком?"}),/управляет София/);
+ const askSofia=question=>replyFromPublicBusinessOwnership({...context,actorId:citySofiaId,question});
+ assert.match(askSofia("Ты теперь управляющая городским банком?"),/владелец — ты/);
+ assert.match(askSofia("Подскажи, пожалуйста, кто сейчас управляет банком?"),/я управляющая/);
+ for(const line of [
+  "Я уверен, что управляющая банком не должна одна заниматься кадрами. Поэтому я назначил Артёма.",
+  "Я решил, что управляющей банком пора отдохнуть. Поэтому перенёс встречу.",
+  "Ты управляешь банком, но почему тебя удивило назначение Артёма?",
+  "Я ценю, как ты управляешь банком.",
+  "Ты правда думаешь, что я назначил Артёма из-за того, что ты управляющая банком?",
+ ]) assert.equal(askSofia(line),null,line);
  const [sofia]=residents.filter(p=>p.id===citySofiaId);
  const jobs=readWorkerJobs({...context,person:sofia}).jobs;
  const resident={...sofia,cityBusinesses:jobs,citySchedule:{schedule_days:[1,2,3,4,5],schedule_start:10,schedule_end:12,schedule_location:"gymweights",schedule_activity:"Тренируется"}};
