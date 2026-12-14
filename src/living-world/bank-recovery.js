@@ -18,7 +18,7 @@ export function readBankRecovery({world,worldId,cityMs}){
  const status=funded?(cityMs>=readyAt?"operational":"recovering"):"needs_capital";
  return {status,required:cityBankRecoveryCapital,invested:funded?r.amount:0,
   investedAt:funded?r.at:null,readyAt,saleReceiptId:sale.receiptId,
-  canInvest:!Object.hasOwn(city,"recovery")&&bank.transferredAt===undefined};
+  canInvest:!Object.hasOwn(city,"recovery")};
 }
 export function attachBankRecovery({world,worldId,playerId,cityMs,receipt:r}){
  const q=readBankRecovery({world,worldId,cityMs}),s=world?.city_municipal_bank;
