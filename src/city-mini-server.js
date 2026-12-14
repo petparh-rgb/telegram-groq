@@ -430,7 +430,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       if(typeof loadPhone!=="function"){json(503,{error:"unavailable"});return true;}
       void Promise.resolve().then(()=>loadPhone(userId)).then(state=>{
         const projectCall=row=>({id:row.id,characterId:row.characterId,name:String(row.name||"Персонаж").slice(0,80),
-          status:row.status,direction:row.direction,startedAt:row.startedAt,endedAt:row.endedAt||null,...cutoutFlag(row.characterId)});
+          status:row.status,direction:row.direction,startedAt:row.startedAt,endedAt:row.endedAt||null,...(row.returned===true&&{returned:true}),...cutoutFlag(row.characterId)});
         json(200,{blocked:Boolean(state.blocked),
           contacts:state.contacts.slice(0,100).filter(c=>meetingId.test(String(c.id||""))).map(c=>({id:c.id,name:String(c.name||"").slice(0,80),portraitUrl:safePortrait(c.portraitUrl,c.id),...cutoutFlag(c.id,c.portraitUrl)})),
           live:state.live.slice(0,50).filter(c=>meetingId.test(String(c.id||""))&&["active","ringing","held"].includes(c.status)).map(projectCall),

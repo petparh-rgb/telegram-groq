@@ -100,6 +100,7 @@ import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn 
 
 import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
+import { returnedMissedCallIds } from "./phone-callback-receipt.js";
 import { createPhoneSystem } from "./phone.js";
 import { createPhoneHomePresence, createPhoneLocation } from "./phone-home-presence.js";
 import { isPhoneCallExpired as isMiniPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
@@ -9474,7 +9475,7 @@ async function loadMiniPhone(chatId, recover = true) {
     const [roster,live,recent]=await Promise.all([
       db("characters",{select:"id,name,age,portrait_url",order:"name.asc,id.asc",limit:"100"}),
       db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,last_resumed_at,context",order:"started_at.desc",limit:"50"}),
-      db("calls",{chat_id:"eq."+chatId,status:"not.in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,ended_at",order:"started_at.desc",limit:"30"}),
+      db("calls",{chat_id:"eq."+chatId,status:"not.in.(active,ringing,held)",select:"id,caller_id,receiver_id,call_type,status,started_at,ended_at,context",order:"started_at.desc,id.desc",limit:"80"}),
     ]);
     if(![roster,live,recent].every(Array.isArray))throw new Error("Invalid phone state");
     const contacts=roster.filter(c=>/^\d+$/.test(String(c.age).trim())&&Number(c.age)>=18&&Number(c.age)<=120&&String(c.name||"").trim().toLocaleLowerCase("ru-RU")!=="макс").map(c=>({id:String(c.id),name:c.name,portraitUrl:c.portrait_url}));
@@ -9501,8 +9502,11 @@ async function loadMiniPhone(chatId, recover = true) {
     const recentIds=new Set(recent.map(row=>String(row.id)));
     const timedOut=live.filter(row=>row.call_type==="incoming"&&row.status==="ringing"&&
       isMiniPhoneCallExpired(row,"ringing")&&!recentIds.has(String(row.id))).map(row=>({...row,status:"missed"}));
+    const journal=[...recent,...timedOut];
+    const returned=returnedMissedCallIds(chatId,[...journal,...available]);
     return {blocked:wizards.has(chatId)||storyQueues.has(chatId),contacts,
-      live:available.map(normalize),recent:[...recent,...timedOut].sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,30).map(normalize),dialogue};
+      live:available.map(normalize),recent:journal.sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at)).slice(0,30)
+        .map(row=>({...normalize(row),returned:returned.has(String(row.id))})),dialogue};
   });
   if (recover && state.dialogue && !state.dialogue.handoff && !state.dialogue.messages.length &&
       await phone.recoverActiveGreeting(chatId, state.dialogue.callId)) {

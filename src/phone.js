@@ -1,3 +1,4 @@
+import { phoneCallbackId, phoneCallbackMarker as callbackMarker, phoneCallbackReason, phoneCallbackReceiptStatuses, returnedMissedCallIds } from "./phone-callback-receipt.js";
 import {resolveStoryRecallQuery} from "./prior-story-recall.js";
 import {currentPlaceInstruction,groundCurrentPlace,mentionsOwnPlace} from "./city-dialogue-location.js";
 import {readSofiaPhoneUpdate} from "./living-world/sofia-phone-updates.js";
@@ -330,7 +331,6 @@ function createChatScopedMap(resolveChatScope = (chatId) => chatId) {
 
 const selectedEncounterMarker = "[phone_encounter_selected]";
 const recoverableOpening = "[phone_opening]";
-const callbackMarker = "[phone_callback]";
 const callbackReasonOf = context => String(context||"").startsWith(callbackMarker)
   ? String(context).slice(callbackMarker.length).trim() : null;
 function callbackOpening(call){
@@ -718,7 +718,7 @@ const characters = uniqueCharacters;
     });
   }
 
-  async function startCallNow(ctx, characterId, encounterId = null, previousReason = null) {
+  async function startCallNow(ctx, characterId, encounterId = null, previousReason = null, receiptId = null) {
     if (!(await canUsePhone(ctx.chat.id))) return ctx.reply("Сначала выйди из машины.");
     await expireLocalCall(ctx.chat.id, "active");
     await expireLocalCall(ctx.chat.id, "ringing");
@@ -764,6 +764,7 @@ const characters = uniqueCharacters;
     if(typeof beforeCallActivation==="function")await beforeCallActivation(ctx.chat.id);
     const callbackContext=previousReason===null?"":callbackMarker+previousReason;
     const rows = await db("calls", {}, "POST", {
+      ...(receiptId ? {id:receiptId} : {}),
       story_id: story?.id || null,
       caller_id: null,
       receiver_id: character.id,
@@ -1822,7 +1823,7 @@ const characters = uniqueCharacters;
       if(permission !== true)return reject(typeof permission === "string" ? permission : "phone_busy");
       if(action==="start" || action==="discuss" || action==="callback"){
         const encounterId = action==="discuss" ? id : null;
-        let missed=null;
+        let missed=null,receiptId=null;
         if(action==="callback"){
           const earlier=await db("calls",{chat_id:"eq."+String(chatId),id:"eq."+id,call_type:"eq.incoming",
             select:"id,caller_id,status,started_at,context",limit:"1"});
@@ -1831,6 +1832,15 @@ const characters = uniqueCharacters;
           const startedAt=Date.parse(missed.started_at||"");
           if(!Number.isFinite(startedAt)||startedAt>Date.now()||!(missed.status==="missed"||
             missed.status==="ringing"&&isExpiredCall(missed,"ringing")))return false;
+          receiptId=phoneCallbackId(chatId,missed.id);
+          const [receipt,history]=await Promise.all([
+            db("calls",{chat_id:"eq."+String(chatId),id:"eq."+receiptId,call_type:"eq.outgoing",
+              status:phoneCallbackReceiptStatuses,select:"id",limit:"1"}),
+            db("calls",{chat_id:"eq."+String(chatId),select:"id,caller_id,receiver_id,call_type,status,started_at,context",
+              order:"started_at.desc,id.desc",limit:"80"}),
+          ]);
+          if(!Array.isArray(receipt)||!Array.isArray(history))return reject("phone_state_unavailable");
+          if(receipt.length||returnedMissedCallIds(chatId,history).has(String(missed.id)))return reject("callback_already_returned");
         }
         const characterId = missed ? missed.caller_id : encounterId ? await resolveEncounterCharacter?.(chatId, encounterId) : id;
         if(!characterId)return reject("contact_unavailable");
@@ -1847,7 +1857,7 @@ const characters = uniqueCharacters;
         }
         const blocker=rows.find(row=>!isExpiredCall(row,row.status));
         if(blocker)return reject(blocker.status==="ringing"?"answer_incoming":"call_active");
-        const openedId=await startCallNow(action==="start"||missed?silentMiniCall(ctx):ctx,characterId,encounterId,missed?String(missed.context||"").slice(0,500):null);
+        const openedId=await startCallNow(action==="start"||missed?silentMiniCall(ctx):ctx,characterId,encounterId,missed?phoneCallbackReason(missed.context):null,receiptId);
         return openedId&&activeCalls.get(chatId)?.id===openedId ? true : reject("call_not_started");
       }
       const expected={hold:"active",hangup:"active",accept:"ringing",decline:"ringing",resume:"held"}[action];

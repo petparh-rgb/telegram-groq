@@ -1398,6 +1398,15 @@ test("returning a missed City call uses its original caller and reason without T
   assert.deepEqual(a.sentMessages,[]);
   assert.deepEqual(a.replies,[]);
   assert.equal(await a.phone.runMiniAction(a.ctx,"callback",missed.id),false);
+  const returnId=a.tables.calls.at(-1).id;
+  assert.equal(await a.phone.runMiniAction(a.ctx,"hangup",returnId),true);
+  const otherWorker=makeHarness({sharedTables:a.tables,providerReplies:["Обычный звонок."]});
+  let reason;
+  assert.equal(await otherWorker.phone.runMiniAction(otherWorker.ctx,"callback",missed.id,()=>true,r=>{reason=r;}),false);
+  assert.equal(reason,"callback_already_returned");
+  assert.equal(a.tables.calls.length,5,"stale button never opens another call");
+  assert.equal(await otherWorker.phone.runMiniAction(otherWorker.ctx,"start",missed.caller_id),true);
+  assert.equal(a.tables.call_messages.at(-1).content,"Обычный звонок.");
   const b=makeHarness({calls:[{...calls.at(-1),context:""}],providerFails:true,failOpeningWrite:true});
   await assert.rejects(b.phone.runMiniAction(b.ctx,"callback","expired"),/opening write interrupted/);
   const reboot=makeHarness({sharedTables:b.tables,providerFails:true});
