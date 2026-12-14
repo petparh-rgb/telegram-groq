@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {cityResidentAddresses} from "../src/city-resident-addresses.js";
 import {getCityRoutine} from "../src/city-routines.js";
 import {advanceLivePublicMovement} from "../src/living-world/live-executor.js";
+import {advanceLiveAppointmentTick} from "../src/living-world/live-appointment-tick.js";
 import {projectWorldLocation} from "../src/city-world-location.js";
 const worldId="world",night=Date.parse("2026-12-11T03:00:00Z");
 const base={id:"resident",name:"Дмитрий",age:35,profession:"Врач"};
@@ -71,7 +72,7 @@ const sofiaId="a68131a1-65b5-4fcc-a948-6ac7bc136c70";
 const sofiaBase={id:sofiaId,name:"София",age:27,citySchedule:{schedule_days:[1,3,5],schedule_start:10,schedule_end:12,schedule_location:"gymweights",schedule_activity:"Тренировка"}};
 const sofia={...sofiaBase,cityAddresses:cityResidentAddresses(worldId,sofiaBase)};
 test("Sofia takes real edges to her own hall on an ordinary evening, not a fictional arrival at the district",()=>{
- const at=Date.parse("2026-12-07T22:00:00Z");
+ const at=Date.parse("2026-12-07T20:30:00Z");
  assert.equal(getCityRoutine(sofia,new Date(at-60000)).plannedHomeRest,undefined);
  assert.ok(getCityRoutine(sofia,new Date(at)).plannedHomeRest);
  let world={per_character:{[sofiaId]:position("cafe",at)}};
@@ -83,11 +84,10 @@ test("Sofia takes real edges to her own hall on an ordinary evening, not a ficti
    world=result.world;
    const resident=world.per_character[sofiaId];
    if(resident.public_location_id)checkpoints.add(resident.public_location_id);
-   if(resident.living_world_home_rest){
-     assert.equal(resident.private_zone_id,"homehall");
+   if(resident.private_zone_id==="homehall"){
+     assert.equal(resident.living_world_home_rest,null);
      assert.equal(resident.shared_home_morning,false);
-     assert.equal(resident.living_world_home_rest.unitId,"home");
-     assert.ok(i<20,"Expected a confirmed return by midnight");
+     assert.ok(i<15,"Expected a confirmed return before 22:00");
      assert.ok(world.living_world_execution.journal.some(e=>e.type==="arrive"&&e.restrictedOrigin));
      assert.ok(checkpoints.has("residential"));
      return;
@@ -116,4 +116,41 @@ test("Sofia retires both old strip-club shifts but can still go to the nightclub
  const after=tick({per_character:{[sofiaId]:position("clubbar",possible.getTime()+4*3600000)}},
    possible.getTime()+4*3600000,[sofia]);
  assert.equal(after.departures,1,"A fresh nightclub position should not keep her out until 06:00 by default");
+});
+
+test("provider-free route at x12 gets Sofia all the way from a public room into her hall before 22:00",()=>{
+ const cityStart=Date.parse("2026-12-07T20:28:00Z"),realStart=Date.parse("2026-12-07T12:00:00Z");
+ let world={city_clock:{rate:12,revision:0,cityAnchorMs:cityStart,realAnchorMs:realStart},
+   per_character:{[sofiaId]:position("waterview",realStart)}};
+ for(let i=0;i<18;i++){
+  world=advanceLiveAppointmentTick({world,worldId,roster:[sofia],realMs:realStart+20_000*i,
+    lastSimulatedAt:new Date(realStart-60_000).toISOString(),expandedZones:true,privateEgress:true});
+  if(world.per_character[sofiaId].private_zone_id!=="homehall")continue;
+  assert.ok(cityStart+20_000*12*i<Date.parse("2026-12-07T22:00:00Z"));
+  return;
+ }
+ assert.fail("Fast route never confirmed the private hall arrival");
+});
+
+test("repair uses a known district route checkpoint without claiming present or rewriting history",()=>{
+ const at=Date.parse("2026-12-07T21:00:00Z"),point={locationId:"residential",observedAt:new Date(at-14*3600000).toISOString()};
+ const actor={location:"Спальня Софии",living_world_last_public_position:point,
+   living_world_last_move_at:new Date(at-14*3600000-31_000).toISOString()};
+ const state={per_character:{[sofiaId]:actor}};
+ const travel=(world,cityMs)=>advanceLivePublicMovement({world,worldId,roster:[sofia],cityMs,realMs:cityMs,lastSimulatedAt:new Date(at-60_000).toISOString(),expandedZones:true});
+ const leave=travel(state,at);
+ assert.equal(leave.departures,1);
+ assert.equal(leave.arrivals,0);
+ assert.equal(leave.world.per_character[sofiaId].private_zone_id,null);
+ assert.equal(leave.world.living_world_execution.journal[0].restrictedOrigin,true);
+ assert.equal(leave.world.living_world_execution.journal[0].fromId,undefined);
+ assert.deepEqual(leave.world.per_character[sofiaId].living_world_last_public_position,point);
+ const early=travel(leave.world,at+9*60_000);
+ assert.equal(early.arrivals,0);
+ const arrive=travel(leave.world,at+10*60_000);
+ assert.equal(arrive.arrivals,1);
+ assert.equal(arrive.world.per_character[sofiaId].private_zone_id,"homehall");
+ for(const bad of [{living_world_last_move_at:new Date(at-60000).toISOString()},
+   {private_zone_at:new Date(at-60000).toISOString()}, {last_contact_at:new Date(at-60000).toISOString()}, {living_world_last_public_position:{...point,locationId:"cafe"}}])
+   assert.equal(travel({per_character:{[sofiaId]:{...actor,...bad}}},at).departures,0);
 });

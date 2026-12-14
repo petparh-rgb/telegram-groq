@@ -8,6 +8,8 @@ import {eligibleNightClubVisitor,isCityNewYearParty} from "../night-club.js";
 import {isAgreedPublicPlan} from "./public-invitations-bridge.js";
 import {readPublicGroupPlans} from "../city-group-plans.js";
 import {advanceLivePublicMovement} from "./live-executor.js";
+import {sofiaHomeReturnDue} from "./resident-room-route.js";
+import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {observePublicPlanPresence} from "./live-activity.js";
 import {advancePublicAppointmentLifecycle,publicAppointmentWorkDue} from "./public-appointment-lifecycle.js";
 
@@ -25,7 +27,8 @@ export function advanceLiveAppointmentTick({world,worldId,roster,realMs,lastSimu
  const party=expandedZones&&isCityNewYearParty(new Date(cityMs));
  const due=readPublicGroupPlans(world.public_group_plans,roster,new Date(cityMs))
   .filter(p=>Date.parse(p.starts_at)-LEAD_MS<=cityMs&&isAgreedPublicPlan(world,p,cityMs));
- const actors=[...new Set([...due.flatMap(p=>p.participant_ids),...(expandedZones?roster.filter(p=>party?eligibleNightClubVisitor(p):cityHolidayOuting(p,new Date(cityMs))).map(p=>String(p.id)):[])])];
+ const returning=expandedZones&&sofiaHomeReturnDue(world,cityMs)&&roster.some(p=>String(p.id)===citySofiaId);
+ const actors=[...new Set([...(returning?[citySofiaId]:[]),...due.flatMap(p=>p.participant_ids),...(expandedZones?roster.filter(p=>party?eligibleNightClubVisitor(p):cityHolidayOuting(p,new Date(cityMs))).map(p=>String(p.id)):[])])];
  if(!actors.length&&!publicAppointmentWorkDue(world,worldId,cityMs)&&!cityInterviewsWorkDue(world,worldId,cityMs)&&!maxInterviewDeskDue(world,worldId,cityMs))return world;
  // Responses can create an accepted plan; movement uses the already committed
  // plans only, and the next short pass can route the newly accepted plan.

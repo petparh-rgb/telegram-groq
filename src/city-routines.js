@@ -35,11 +35,16 @@ const sofiaLeisureRooms={
   gym:["gymcardio","gymweights","gymstudio"],
   nightclub:["clubbar","clubdance","clublounge"],
 };
+export const sofiaEveningReturnHour=20.5;
+export const isSofiaEveningReturnWindow=now=>{
+ const hour=now.getUTCHours()+now.getUTCMinutes()/60;
+ return hour>=sofiaEveningReturnHour||hour<6;
+};
 function sofiaLocalOuting(day,hour){
   if(hour>=10&&hour<12&&(day===0||day===6))return day===0?"park":"cafe";
   if(hour>=12.5&&hour<14.5)return sofiaLunch[day];
   if(hour>=15&&hour<18.5)return sofiaAfternoon[day];
-  if(hour>=18.5&&hour<22)return sofiaEvening[day];
+  if(hour>=18.5&&hour<sofiaEveningReturnHour)return sofiaEvening[day];
   return null;
 }
 const normalWorkdays = [1, 2, 3, 4, 5];
@@ -153,7 +158,7 @@ export function personalOuting(character, now, includeUnscheduled = false){
   if(!choices||!name||name==="макс"||!character?.id||!isAdult(character))return null;
   const hour=now.getUTCHours()+now.getUTCMinutes()/60;
   const block=hour>=8&&hour<10?"morning":hour>=13&&hour<15?"afternoon":hour>=19&&hour<22?"evening":null;
-  if(!block)return null;
+  if(!block||name==="софия"&&character.cityAddresses?.home?.unitId==="home"&&isSofiaEveningReturnWindow(now))return null;
   const seed=String(character.id)+"|"+now.toISOString().slice(0,10)+"|"+block;
   // Rest days and at-home time remain possible; never fill every empty slot.
   if(hashKey(seed+"|attendance")%100>=55)return null;
@@ -226,7 +231,7 @@ export const isSofiaSharedHomeResident = character => normalize(character?.name)
 function unmanagedCityRoutine(character, now = new Date()) {
   const base=baseCityRoutine(character,now),addresses=character?.cityAddresses;
   if(!addresses)return base;
-  const hour=now.getUTCHours(), night=hour>=(isSofiaSharedHomeResident(character)?22:23)||hour<6;
+  const hour=now.getUTCHours(), night=isSofiaSharedHomeResident(character)?isSofiaEveningReturnWindow(now):hour>=23||hour<6;
   // A registered night shift or a planned outing wins. Sleep is a private
   // home objective, not attendance at a public location.
   if(night&&!base?.locationId)
