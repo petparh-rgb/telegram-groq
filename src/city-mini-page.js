@@ -33,6 +33,7 @@ export const cityMiniHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Новоленд · Memory AI</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta id="city-ui-build" name="city-ui-build" content="__CITY_UI_BUILD__">
 <script defer src="/city-app.js"></script>
 <style>
 ${cityGiftArtCss}
@@ -513,6 +514,7 @@ ${cityNightTheme}
 <body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в Новоленд</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Ссылка для Safari».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
 <header id="screen-header"><div><h1 id="screen-title">Новоленд</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
+<aside id="city-ui-update" class="entry" hidden><p>Доступна новая версия Новоленда. Можно обновить страницу, когда закончишь текущий разговор.</p><button id="city-ui-update-button" type="button" class="secondary">Открыть новую версию</button></aside>
 <button id="city-missed-call" class="city-missed-call" type="button" aria-live="polite" hidden></button>
 
 <div id="map-panel" role="tabpanel" aria-labelledby="map-tab">
@@ -4045,10 +4047,10 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   }
   document.addEventListener?.("visibilitychange",()=>{
     if(document.hidden)cancelStoryReadTimer();
-    else wakeStoryRead();
+    else {wakeStoryRead();void checkCityUiBuild();}
   });
   window.addEventListener?.("online",wakeStoryRead);
-  window.addEventListener?.("pageshow",event=>{if(event.persisted)wakeStoryRead();});
+  window.addEventListener?.("pageshow",event=>{if(event.persisted)wakeStoryRead();void checkCityUiBuild();});
   const storyDisplayChoices=new Map();
   const preferStoryChat=/(?:^|[?&])view=chat(?:&|$)/.test(window.location?.search||"");
   function fitStoryViewport(){
@@ -4768,6 +4770,29 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const title=String(byId("mini-story-title").value||"").trim(),scene=String(byId("mini-story-scene").value||"").trim();
     if(!title||!scene||!storySelected.size){byId("story-status").textContent="Укажи название, обстановку и участников.";return;}
     performStory("create",{title,scene,adultMode:byId("mini-story-adult").checked===true,characterIds:[...storySelected]});
+  });
+  // A restored PWA or Telegram webview can retain a running old document.
+  // Never reload unsaved input or interrupt an active conversation.
+  const uiBuild=byId("city-ui-build")?.content;
+  let latestUiBuild="",lastUiCheck=0;
+  async function checkCityUiBuild(){
+    if(!/^[a-f0-9]{32}$/u.test(uiBuild||"")||document.hidden||Date.now()-lastUiCheck<15000)return;
+    lastUiCheck=Date.now();
+    try{
+      const answer=await fetch("/city-app-version",{cache:"no-store",credentials:"omit"});
+      if(!answer.ok)return;
+      const {build}=await answer.json();
+      if(/^[a-f0-9]{32}$/u.test(build||"")&&build!==uiBuild){
+        latestUiBuild=build;
+        byId("city-ui-update").hidden=false;
+      }
+    }catch{}
+  }
+  byId("city-ui-update-button")?.addEventListener("click",()=>{
+    if(!latestUiBuild)return;
+    const url=new URL(location.href);
+    url.searchParams.set("v",latestUiBuild);
+    location.replace(url.href);
   });
   const socialWindow=byId("city-social-dialog"),newsWindow=byId("city-news-dialog");
   let socialFeed=null,socialAuthor="",newsOutlet="",socialMature=false,socialNews=false,socialBusy=false,socialGeneration=0;
