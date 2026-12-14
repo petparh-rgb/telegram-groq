@@ -41,6 +41,19 @@ export function rememberSofiaBusinessRole({world,worldId,listingId,kind,revision
  return put(world,{...m,roles:[...m.roles,{id,at:cityMs,listingId,kind}].slice(-30)});
 }
 
+const agencyLocation=id=>id==="modelagency"||id==="modelagencystudio";
+function agencyVisit({world,worldId,cityMs}){
+ const a=readSofiaCareer(world,worldId).agency,m=read(world,worldId);
+ if(a?.ownerId!==citySofiaId||!time(a.openedAt)||a.openedAt>cityMs)return null;
+ const eligible=at=>time(at)&&at>=a.openedAt&&at<=cityMs;
+ const remembered=m.firstAgencyVisit;
+ if(remembered?.arrivalId&&eligible(remembered.at))return remembered;
+ const arrival=world.living_world_execution?.journal?.find(e=>e?.type==="arrive"&&e.worldId===worldId&&
+  e.actorId===citySofiaId&&agencyLocation(e.locationId)&&e.id&&eligible(e.cityMs));
+ if(arrival)return {at:arrival.cityMs,arrivalId:arrival.id};
+ const milestone=m.milestones.find(x=>x.arrivalId&&eligible(x.at));
+ return milestone?{at:milestone.at,arrivalId:milestone.arrivalId}:null;
+}
 function facts({world,worldId,cityMs}){
  const c=readSofiaCareer(world,worldId),m=read(world,worldId),events=[];
  const a=c.agency,f=c.foundation;
@@ -105,7 +118,10 @@ export function formatSofiaCareerMemory({world,worldId,actorId,cityMs}){
  const m=read(world,worldId),sent=new Set(m.shared);
  const detail=events.filter(e=>!anchors.includes(e)).slice(-8).map(e=>e.text+(sent.has(e.id)?" Я уже поделилась этим с Максом.":""));
  const dream=career.dream&&!career.agency?"Я делилась с Максом мечтой о собственном агентстве. Разговор сам по себе не подтверждает, что агентство куплено.":"";
- const rows=[dream,pendingCareerReply(career.pending,cityMs),...anchors.map(e=>e.text),...roles,...detail].filter(Boolean);
+ const agencyContext=anchors.some(e=>e.id==="agency")?(agencyVisit({world,worldId,cityMs})
+  ?"Макс сам передал мне «Линию» и уже знает, что это за агентство. Не переписывай это как сюрприз для него."
+  :"Макс сам передал мне «Линию» и уже знает, что это за агентство. Мой первый визит туда ещё не подтверждён: не говори, будто уже была внутри, и не предлагай показать ему то, чего сама ещё не видела. Можно предложить съездить вместе и осмотреться."):null;
+ const rows=[dream,pendingCareerReply(career.pending,cityMs),...anchors.map(e=>e.text),agencyContext,...roles,...detail].filter(Boolean);
  return rows.length?"МОЯ ПАМЯТЬ О КАРЬЕРЕ (личные подтверждённые факты, отдельно от планов):\n"+
   rows.map(x=>"- "+x).join("\n")+"\nОтвечай от первого лица. Если мы с Максом говорим о делах или о том, как прошёл день, я могу сама упомянуть одно свежее достижение, если ещё не рассказывала. Не додумывай сделки, показы, завершение проектов, чужие слова или реакцию Макса.":"";
 }
@@ -113,7 +129,7 @@ export function sofiaCareerQuestion(text){
  const q=String(text??"").toLowerCase().replace(/ё/g,"е");
  if(/^[«"“]|(?:^|\s)(?:не|если)\s|куплю|давай|подарю|хочешь/u.test(q))return null;
  const topic=/фонд|благотвор/u.test(q)?"foundation":/агентств|кастинг|лукбук|портфолио|«лини/iu.test(q)?"agency":null;
- return topic&&/как|что|расскажи|помнишь|кто|есть ли|подар[ие]|ведешь|занимаешься|открыла|получилось|новост|успех|с тобой|твой|твое|твоем|твоего/u.test(q)?{topic,q}:null;
+ return topic&&/как|что|расскажи|помнишь|кто|есть ли|подар[ие]|ведешь|занимаешься|открыла|получилось|новост|успех|с тобой|твой|твое|твоем|твоего|покаж|видел|побывал|была|поедем|съезд/u.test(q)?{topic,q}:null;
 }
 export function replyFromSofiaCareerMemory({world,worldId,actorId,cityMs,question}){
  if(actorId!==citySofiaId)return null;
@@ -127,6 +143,9 @@ export function replyFromSofiaCareerMemory({world,worldId,actorId,cityMs,questio
    :"Своего агентства у меня пока нет. Я всё ещё мечтаю о том, чтобы собрать команду и самой придумывать съёмки.";
  const aboutOrigin=/подар|кто (?:тебе )?(?:купил|открыл|помог|оформил)|как (?:у тебя |оно )?появил|как (?:ты )?откры/u.test(intent.q);
  if(aboutOrigin)return first.reply;
+ if(intent.topic==="agency"&&first.id==="agency"&&!agencyVisit({world,worldId,cityMs})&&
+    /покаж|видел|побывал|была|поедем|съезд/u.test(intent.q))
+   return "Ты же сам подарил мне «Линию», Макс. Я ещё не успела там побывать. Хочешь, съездим вместе? Мне самой интересно посмотреть студию.";
  const named=all.find(e=>e.id==="casting"&&intent.q.includes("кастинг")||
   e.id==="lookbook"&&intent.q.includes("лукбук")||e.id==="portfolio"&&intent.q.includes("портфолио"));
  if(named)return named.reply;
@@ -168,7 +187,8 @@ function shareable(scope,m){
 }
 export function sofiaCareerMemoryDue(scope){
  if(!usable(scope))return false;
- return !!(possibleMilestone(scope)||shareable(scope,read(scope.world,scope.worldId)));
+ const m=read(scope.world,scope.worldId);
+ return !!(!m.firstAgencyVisit&&agencyVisit(scope)||possibleMilestone(scope)||shareable(scope,m));
 }
 export function advanceSofiaCareerMemory(scope){
  if(!usable(scope))return scope.world;
@@ -176,7 +196,10 @@ export function advanceSofiaCareerMemory(scope){
  const {worldId,cityMs,roster}=scope,previous=read(world,worldId);
  if(!roster?.some(c=>String(c.id)===citySofiaId&&Number(c.age)>=18))return world;
  const milestone=possibleMilestone(scope);
- const m=milestone?{...previous,milestones:[...previous.milestones,milestone]}:previous;
+ const visit=!previous.firstAgencyVisit?agencyVisit(scope):null;
+ const m=milestone||visit?{...previous,
+  ...(milestone?{milestones:[...previous.milestones,milestone]}:{}),
+  ...(visit?{firstAgencyVisit:visit}:{})}:previous;
  if(m!==previous)world=put(world,m);
  const share=shareable({...scope,world},m);
  if(!share)return world;
