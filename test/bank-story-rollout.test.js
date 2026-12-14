@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createCityClock} from "../src/city-clock.js";
 import {advanceMunicipalBank,initializeMunicipalBank,readMunicipalBankNews,readMunicipalBankBudget} from "../src/living-world/municipal-bank-sale.js";
-import {bankPurchaseStoryBlock,isBankConsultationQuestion,recordBankConsultation} from "../src/living-world/bank-story-rollout.js";
+import {bankPurchaseStoryBlock,isBankConsultationQuestion,publishBankPublicResponse,readBankPublicResponse,recordBankConsultation} from "../src/living-world/bank-story-rollout.js";
 import {advanceResidentSocialComments,readResidentSocialComments} from "../src/city-resident-comments.js";
 const DAY=86400000,H=3600000,at=20000*DAY,worldId="bank-story-rollout";
 const mayor={id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров",age:50,profession:"Мэр города",citySchedule:{profile_key:"city-mayor"}};
@@ -63,4 +63,22 @@ test("Novolend outlets are accessible separately and the official purchase condi
  assert.ok(!feed.posts.some(x=>x.publication==="Вечерняя волна"));
  const personal=readCitySocial({world,worldId,roster,realMs:cityMs,cityMs});
  assert.ok(!personal.posts.some(x=>x.id===terms.id));
+});
+
+test("public silence gradually intensifies the campaign; an approved statement can interrupt it",()=>{
+ const rumor=at+3*DAY,t=rumor+2*DAY;
+ assert.equal(readBankPublicResponse(args(world,rumor-1)),null);
+ assert.ok(!news(t-1).some(x=>x.key==="municipal-bank-silence"));
+ assert.ok(news(t).some(x=>x.key==="municipal-bank-silence"));
+ const r=readBankPublicResponse(args(world,t));
+ assert.ok(r.heat>0);
+ assert.ok(readBankPublicResponse(args(world,t+2*DAY)).heat>r.heat);
+ assert.equal(publishBankPublicResponse({...args(world,t),kind:"purchased"}),null);
+ const said=publishBankPublicResponse({...args(world,t+1),kind:"pending"});
+ assert.ok(said);
+ assert.equal(publishBankPublicResponse({...args(said,t+2),kind:"pending"}),null);
+ assert.ok(readMunicipalBankNews(args(said,t+2)).find(x=>x.key==="municipal-bank-max-statement"));
+ assert.equal(readBankPublicResponse(args(said,t+3*DAY+1)).heat,0);
+ const early=publishBankPublicResponse({...args(world,rumor+1),kind:"pending"});
+ assert.ok(!readMunicipalBankNews(args(early,t+2)).some(x=>x.key==="municipal-bank-silence"));
 });
