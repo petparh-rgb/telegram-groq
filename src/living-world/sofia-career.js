@@ -19,18 +19,36 @@ export const readSofiaCareer=(world,worldId)=>{
 const put=(world,state)=>({...world,[sofiaCareerField]:state});
 const dreams=/(?:о ч[её]м.{0,30}мечта|какая у тебя мечта|какие у тебя мечты|чего ты хочешь от жизни|твоя мечта|мечтаешь|расскажи о своих мечтах|что насч[её]т фонда|расскажи про фонд|как я могу помочь с фондом)/iu;
 export const careerDreamQuestion=spoken=>dreams.test(spoken);
+export const sofiaAgencyDreamLine="Знаешь, я давно мечтаю о своём модельном агентстве. Хочу сама собирать команду, придумывать съёмки и давать шанс тем, кого обычно не замечают. И когда-нибудь хочу заняться благотворительностью. Вот об этом я часто думаю.";
+export function maxAgencyProposal(spoken){
+  const text=String(spoken||"").trim().toLocaleLowerCase("ru-RU").replace(/ё/g,"е");
+  if(/^[«"“]|(?:^|\s)(?:не|если|вдруг бы)\s/iu.test(text))return false;
+  return /^(?:(?:хочешь|слушай|софия|знаешь),\s*|давай[ ,]+|(?:а|ну|так)[ ,]+)*(?:я\s+)?(?:(?:тебе|его|сразу)\s+){0,3}(?:куплю|купим|подарю|(?:могу|готов|хочу)\s+(?:тебе\s+)?купить|купить)(?:\s|[.!?]|$)/iu.test(text)&&
+    /агентств|модельн|(?:^|\s)(?:тебе|его|для тебя)(?:\s|[.!?]|$)/iu.test(text);
+}
 export function careerOfferLine(id){
   const price=money(cityBusinessListing(id).price);
-  return id===agencyId ? "Знаешь, я давно мечтаю о своём модельном агентстве. И о фонде, который помогал бы городу. Но начнём с одного? Есть готовое агентство «Линия»: офис, студия и команда уже на месте. Оно стоит "+price+" кредитов. Макс, купишь его для меня?"
+  return id===agencyId ? "Ты правда хочешь? Мне очень приятно, Макс. Я присматривалась к «Линии», там уже есть команда и студия. Агентство стоит "+price+" кредитов. Вот оно в витрине."
     : "Агентство уже моё. Теперь я хочу сделать то, о чём давно думала: открыть фонд «Открытые двери». Для первых проектов нужно "+price+" кредитов. Поможешь мне его запустить?";
 }
 export function prepareSofiaCareerDream({world,worldId,storyId,turnId,spoken}){
-  if(!uuid(storyId)||!validTurn(turnId)||!dreams.test(spoken))return null;
+  if(!uuid(storyId)||!validTurn(turnId))return null;
   const s=readSofiaCareer(world,worldId);
   if(s.pending||s.foundation||s.agency?.storyId===storyId)return null;
-  const listingId=s.agency?fundId:agencyId;
-  const offer={listingId,storyId,turnId};
-  return {world:s.offer?.turnId===turnId&&s.offer.storyId===storyId?world:put(world,{...s,offer}),line:careerOfferLine(listingId)};
+  const isDream=careerDreamQuestion(spoken);
+  if(isDream&&!s.agency){
+    const sameDream=s.dream?.storyId===storyId;
+    return {world:sameDream?world:put(world,{...s,dream:{storyId,turnId},offer:null}),line:sofiaAgencyDreamLine};
+  }
+  if(!s.agency){
+    if(s.dream?.storyId!==storyId||!validTurn(s.dream.turnId)||s.dream.turnId===turnId||!maxAgencyProposal(spoken))return null;
+    const offer={listingId:agencyId,storyId,turnId,proposedBy:"max"};
+    return {world:s.offer?.turnId===turnId&&s.offer.storyId===storyId&&s.offer.proposedBy==="max"?world:put(world,{...s,offer}),
+      line:careerOfferLine(agencyId),requiresDreamTurn:s.dream.turnId};
+  }
+  if(!isDream)return null;
+  const offer={listingId:fundId,storyId,turnId};
+  return {world:s.offer?.turnId===turnId&&s.offer.storyId===storyId?world:put(world,{...s,offer}),line:careerOfferLine(fundId)};
 }
 export function careerPhoneOffer({world,worldId,storyId}){
   const s=readSofiaCareer(world,worldId);
@@ -38,7 +56,7 @@ export function careerPhoneOffer({world,worldId,storyId}){
   const offer=s.offer;
   if(!offer||offer.storyId!==storyId||!validTurn(offer.turnId)||s.pending)return null;
   const listing=cityBusinessListing(offer.listingId);
-  if(!listing || (listing.id===agencyId ? s.agency : !s.agency||s.foundation||s.agency.storyId===storyId))return null;
+  if(!listing || (listing.id===agencyId ? s.agency||offer.proposedBy!=="max" : !s.agency||s.foundation||s.agency.storyId===storyId))return null;
   return {...offer,price:listing.price,name:listing.name,details:listing.details};
 }
 export function purchaseCareerListing({world,worldId,storyId,turnId,listingId,roster,realMs,cityMs}){

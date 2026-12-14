@@ -1,4 +1,4 @@
-import {careerHomeStory,readSofiaCareer,sofiaCareerField,prepareSofiaCareerDream,careerDreamQuestion,careerOfferLine,careerPhoneOffer,purchaseCareerListing,finalizeSofiaCareer,sofiaCareerProfession} from "./living-world/sofia-career.js";
+import {careerHomeStory,readSofiaCareer,sofiaCareerField,prepareSofiaCareerDream,careerDreamQuestion,maxAgencyProposal,sofiaAgencyDreamLine,careerOfferLine,careerPhoneOffer,purchaseCareerListing,finalizeSofiaCareer,sofiaCareerProfession} from "./living-world/sofia-career.js";
 import {cityBusinessListing} from "./living-world/business-market-catalog.js";
 import {makeEncoreRetelling} from "./living-world/holiday-encore-retelling.js";
 import {replyToHolidayEncore,projectHolidayEncoreCalendar} from "./living-world/holiday-encore.js";
@@ -4780,14 +4780,19 @@ async function careerSceneRoom(chatId,story,cast){
   return careerHomeStory(story,cast,room)?room:null;
 }
 async function handleSofiaCareerDialogue(ctx,story,turn,text,generationMode){
-  if(!ctx.miniStory||!story.world_id||!careerDreamQuestion(playerSpeechOnly(text)))return false;
+  const spoken=playerSpeechOnly(text);
+  if(!ctx.miniStory||!story.world_id||!careerDreamQuestion(spoken)&&!maxAgencyProposal(spoken))return false;
   const scope=String(story.world_id),storyId=String(story.id),turnId=String(turn.id);
   if(!await careerSceneRoom(ctx.chat.id,story,story.characters))return false;
   const line=await careerMutationLease(scope,async()=>{
     const row=await readCityClockState(scope);
     if(!row?.world_state||cityClockPending(row.world_state))return null;
-    const plan=prepareSofiaCareerDream({world:row.world_state,worldId:scope,storyId,turnId,spoken:playerSpeechOnly(text)});
+    const plan=prepareSofiaCareerDream({world:row.world_state,worldId:scope,storyId,turnId,spoken});
     if(!plan)return null;
+    if(plan.requiresDreamTurn){
+      const dreamReplies=await messagePersistence.getMiniTurnReplies(storyId,plan.requiresDreamTurn);
+      if(!dreamReplies.some(r=>String(r.character_id)===citySofiaId&&r.delivered_at&&r.content===sofiaAgencyDreamLine))return null;
+    }
     if(!await saveCareerWorld(scope,row,plan.world,Date.now()))throw new Error("Career offer write not confirmed");
     return plan.line;
   });

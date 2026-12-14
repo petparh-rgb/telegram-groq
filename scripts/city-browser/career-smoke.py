@@ -33,13 +33,18 @@ def exercise(driver, fixture):
     page.goto(origin+"/city-app",wait_until="domcontentloaded")
     expect(page.locator("#hero-position")).to_contain_text("Жилой район")
 
-    def talk(question, goal):
+    def talk(question, goal, proposal=None):
         page.locator("#stories-tab").tap()
         page.locator("#story-list").get_by_role("button",name="Переписка",exact=True).first.tap()
         expect(page.locator("#story-career-phone")).to_be_hidden()
         page.locator("#story-draft").fill(question)
         page.locator("#story-send").tap()
         expect(page.locator("#story-transcript-messages")).to_contain_text(goal)
+        if proposal:
+            expect(page.locator("#story-career-phone")).to_be_hidden()
+            page.locator("#story-draft").fill(proposal)
+            page.locator("#story-send").tap()
+            expect(page.locator("#story-transcript-messages")).to_contain_text("Мне очень приятно")
         page.locator("#story-career-phone").tap()
         expect(page.locator("#story-career-store")).to_be_visible()
 
@@ -57,7 +62,7 @@ def exercise(driver, fixture):
         assert result.value.ok, result.value.text()
         expect(page.locator("#hero-position")).to_be_visible()
 
-    talk("София, о чём ты мечтаешь?", "агентство «Линия»")
+    talk("София, о чём ты мечтаешь?", "мечтаю о своём модельном агентстве", "Хочешь, я куплю тебе это агентство?")
     expect(page.locator("#story-career-buy")).to_have_text("Купить и подарить Софии")
     assert state()["expenses"]==0
     buy()
