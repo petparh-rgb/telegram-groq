@@ -43,10 +43,13 @@ import { parseCommercePhoneAction } from "./living-world/commerce-phone.js";
 // fingerprinted browser bundle; the entry document and all APIs remain no-store.
 const cityScriptBody=staticCityBody(cityMiniScript,"application/javascript; charset=utf-8");
 const cityScriptSearch="?v="+cityScriptBody.fingerprint;
-const cityWebBody=staticCityBody(
-  cityMiniWebHtml.replace('src="/city-app.js"','src="/city-app.js'+cityScriptSearch+'"'),
+const cityDocument=html=>staticCityBody(
+  html.replace('src="/city-app.js"','src="/city-app.js'+cityScriptSearch+'"')
+    .replace("__CITY_UI_BUILD__",cityScriptBody.fingerprint),
   "text/html; charset=utf-8",
 );
+const cityWebBody=cityDocument(cityMiniWebHtml);
+const cityAppBody=cityDocument(cityMiniHtml);
 
 const meetingId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const participationCursor=id=>typeof id==="string"&&/^[1-9][0-9]{0,18}$/.test(id)&&BigInt(id)<=9223372036854775807n;
@@ -114,6 +117,12 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       response.writeHead(200,{...webHeaders,"content-type":contentType,"content-length":bytes.length,
         "cache-control":"public, max-age=3600"});
       response.end(request.method==="HEAD"?undefined:bytes);return true;
+    }
+    if(path==="/city-app-version"){
+      const ok=request.method==="GET";
+      response.writeHead(ok?200:405,{...headers,"content-type":"application/json; charset=utf-8",...(!ok?{allow:"GET"}:{})});
+      response.end(JSON.stringify(ok?{build:cityScriptBody.fingerprint}:{error:"method_not_allowed"}));
+      return true;
     }
     if(webRoutes.has(path)){
       if(!webAuth)return false;
@@ -191,7 +200,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
     };
     const json = (status,body) => send(status,"application/json",JSON.stringify(body));
     if(request.method!==(["/city-favor-action","/city-move","/city-meet","/city-npc-opening","/city-phone-action","/city-phone-message","/city-text-send","/city-story-action","/city-story-message","/city-desire","/city-clock-skip","/city-car-action","/city-commerce-action","/city-character-create","/city-player-invitation","/city-social-like","/city-social-comment"].includes(path)?"POST":"GET")){json(405,{error:"method_not_allowed"});return true;}
-    if(path==="/city-app"){send(200,"text/html",cityMiniHtml);return true;}
+    if(path==="/city-app"){sendStaticCityBody(request,response,cityAppBody,headers);return true;}
     if(path==="/city-app.js"){
       const versioned=request.url==="/city-app.js"+cityScriptSearch;
       sendStaticCityBody(request,response,cityScriptBody,headers,
