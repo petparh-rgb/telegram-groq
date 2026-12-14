@@ -96,13 +96,13 @@ test("Sofia takes real edges to her own hall on an ordinary evening, not a ficti
  assert.fail("Sofia never arrived at home");
 });
 
-test("Sofia can still plan an occasional late club visit and work both overnight shifts",()=>{
+test("Sofia retires both old strip-club shifts but can still go to the nightclub",()=>{
  const starts=[Date.parse("2026-12-10T22:00:00Z"),Date.parse("2026-12-11T22:00:00Z")];
  for(const start of starts){
    for(const hours of [0,2,7.99]){
      const shift=getCityRoutine(sofia,new Date(start+hours*3600000));
-     assert.equal(shift.locationId,"stripclub");
-     assert.equal(shift.plannedHomeRest,undefined);
+     assert.notEqual(shift.locationId,"stripclub");
+     assert.notEqual(shift.sofiaSupplementalShift,true);
    }
    assert.notEqual(getCityRoutine(sofia,new Date(start+8*3600000)).locationId,"stripclub");
  }

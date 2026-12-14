@@ -55,7 +55,7 @@ export function cityResidentAddresses(worldId,person){
  const declared=professions.find(([rx])=>rx.test(String(person?.profession||"")));
  const schedule=person?.citySchedule,slot=schedule?.schedule_location;
  const registeredJob=/работа|работает|приём|принимает|обслуживает|ведёт|консультирует|выступает|тренировки/iu.test(String(schedule?.schedule_activity||""));
- const configured=mapped||declared?.slice(1)||(registeredJob&&getCityLocation(slot)&&!getCityLocation(slot).private?[slot,getCityLocation(slot).name]:null)||["officework","Рабочее место в деловом квартале"];
+ const configured=person?.sofiaOwnsAgency&&id===citySofiaId?["modelagencystudio","Модельное агентство «Линия»"]:mapped||declared?.slice(1)||(registeredJob&&getCityLocation(slot)&&!getCityLocation(slot).private?[slot,getCityLocation(slot).name]:null)||["officework","Рабочее место в деловом квартале"];
  const max=id==="max",loc=max?"officework":configured[0],place=cityPlaceIdentity(loc);
  if(!place||getCityLocation(loc)?.private)return null;
  const shared=max||id===citySofiaId;
