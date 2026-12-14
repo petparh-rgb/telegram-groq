@@ -85,6 +85,9 @@ function makeHarness({
     let result = rows.filter((row) =>
       Object.entries(normalizedParams).every(([key, value]) => {
         if (["select", "order", "limit"].includes(key)) return true;
+        if (key==="status"&&String(value).startsWith("in.(")) {
+          return String(value).slice(4,-1).split(",").includes(row.status);
+        }
         if (key === "started_at" && String(value).startsWith("gte.")) {
           return new Date(row.started_at) >= new Date(String(value).slice(4));
         }
@@ -1648,4 +1651,33 @@ test("the web phone keeps old words and current place separate even after contex
   assert.match(clipped[model.startsWith("qwen/")?0:1].content.slice(0,600),/ТВОЁ МЕСТО СЕЙЧАС: Ресторан/iu);
   assert.ok(clipped.at(-1).content.includes(source));
  }
+});
+
+
+test("City contact can start a new call after completion on another worker",async()=>{
+  const {phone,ctx,tables,replies,sentMessages}=makeHarness({story:null});
+  const reasons=[];
+  const place=()=>phone.runMiniAction(ctx,"start","char-1",()=>true,reason=>reasons.push(reason));
+  assert.equal(await place(),true);
+  const old=tables.calls[0];
+  const oldGreeting=tables.call_messages[0].content;
+  old.status="completed";
+  old.ended_at=new Date().toISOString();
+  assert.equal(await place(),true);
+  assert.equal(tables.calls.length,2);
+  assert.equal(tables.calls[0].status,"completed");
+  assert.equal(tables.call_messages[0].content,oldGreeting);
+  assert.equal(tables.calls[1].status,"active");
+  assert.equal(await place(),false);
+  assert.deepEqual(reasons,["call_active"]);
+  assert.deepEqual(replies,[]);
+  assert.deepEqual(sentMessages,[]);
+});
+
+test("City outgoing call explains a scene reply in progress without starting a call",async()=>{
+  const {phone,ctx,tables}=makeHarness({story:null});
+  const reasons=[];
+  assert.equal(await phone.runMiniAction(ctx,"start","char-1",()=>"story_reply_pending",r=>reasons.push(r)),false);
+  assert.deepEqual(reasons,["story_reply_pending"]);
+  assert.equal(tables.calls.length,0);
 });

@@ -1779,10 +1779,12 @@ const characters = uniqueCharacters;
 
   // Mini App actions reuse the same serialized phone transitions as Telegram.
   // Never apply a stale control to a different active conversation.
-  async function runMiniAction(ctx, action, id, canProceed = () => true) {
+  async function runMiniAction(ctx, action, id, canProceed = () => true, onBlocked = () => {}) {
     const chatId=ctx.chat.id;
     return enqueueCall(chatId, async () => {
-      if(!await canProceed())return false;
+      const reject = reason => { onBlocked(reason); return false; };
+      const permission = await canProceed();
+      if(permission !== true)return reject(typeof permission === "string" ? permission : "phone_busy");
       if(action==="start" || action==="discuss" || action==="callback"){
         const encounterId = action==="discuss" ? id : null;
         let missed=null;
@@ -1796,15 +1798,22 @@ const characters = uniqueCharacters;
             missed.status==="ringing"&&isExpiredCall(missed,"ringing")))return false;
         }
         const characterId = missed ? missed.caller_id : encounterId ? await resolveEncounterCharacter?.(chatId, encounterId) : id;
-        if(!characterId)return false;
+        if(!characterId)return reject("contact_unavailable");
         const character=await getCharacter(characterId);
-        if(!isAdult(character)||String(character.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")return false;
-        await expireLocalCall(chatId,"active");
-        await expireLocalCall(chatId,"ringing");
+        if(!isAdult(character)||String(character.name||"").trim().toLocaleLowerCase("ru-RU")==="макс")return reject("contact_unavailable");
         const rows=await db("calls",{chat_id:"eq."+chatId,status:"in.(active,ringing)",select:"id,status,started_at,last_resumed_at",limit:"20"});
-        if(!Array.isArray(rows)||rows.some(row=>!isExpiredCall(row,row.status)))return false;
-        const openedId=await startCallNow(missed?silentMiniCall(ctx):ctx,characterId,encounterId,missed?String(missed.context||"").slice(0,500):null);
-        return Boolean(openedId&&activeCalls.get(chatId)?.id===openedId);
+        if(!Array.isArray(rows))return reject("phone_state_unavailable");
+        // The serialized database snapshot wins over local cache after a
+        // different worker completed or declined an older call. Never rewrite
+        // a finished call based on an expired copy in this worker.
+        for(const [status,cache] of [["active",activeCalls],["ringing",ringingCalls]]){
+          const cached=cache.get(chatId);
+          if(cached&&!rows.some(row=>row.status===status&&String(row.id)===String(cached.id)))cache.delete(chatId);
+        }
+        const blocker=rows.find(row=>!isExpiredCall(row,row.status));
+        if(blocker)return reject(blocker.status==="ringing"?"answer_incoming":"call_active");
+        const openedId=await startCallNow(action==="start"||missed?silentMiniCall(ctx):ctx,characterId,encounterId,missed?String(missed.context||"").slice(0,500):null);
+        return openedId&&activeCalls.get(chatId)?.id===openedId ? true : reject("call_not_started");
       }
       const expected={hold:"active",hangup:"active",accept:"ringing",decline:"ringing",resume:"held"}[action];
       if(!expected)return false;

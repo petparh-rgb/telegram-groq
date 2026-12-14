@@ -3277,7 +3277,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();phoneBusy=false;
       await loadPhone();
-      if(!phoneNeedsRefresh)byId("phone-status").textContent=result.ok?"Состояние звонка обновлено.":"Действие недоступно. Проверь состояние звонка.";
+      const reasonText={phone_not_ready:"Телефон запускается. Попробуй чуть позже.",finish_setup:"Сначала заверши настройку.",story_reply_pending:"Дождись ответа в сцене и попробуй снова.",exit_car:"Сначала выйди из машины.",contact_unavailable:"Этот контакт сейчас недоступен для звонка.",answer_incoming:"Ответь на входящий звонок или отклони его.",call_active:"Сначала заверши текущий звонок.",phone_state_unavailable:"Не удалось проверить состояние телефона. Обнови его.",call_not_started:"Новый звонок не начался. Попробуй ещё раз."};
+      if(!phoneNeedsRefresh)byId("phone-status").textContent=result.ok?"Состояние звонка обновлено.":Object.hasOwn(reasonText,result.reason)?reasonText[result.reason]:"Действие недоступно. Проверь состояние звонка.";
       return result.ok===true;
     }catch{
       phoneBusy=false;phoneNeedsRefresh=true;renderPhone();
