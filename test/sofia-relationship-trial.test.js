@@ -48,3 +48,19 @@ test("the actual City inbox prompt gets only the recipient's own active status",
  assert.doesNotMatch(input("mayor"),/ЛИЧНЫЙ СТАТУС ОТНОШЕНИЙ/);
  assert.match(input(a,now+7*86400000),/София — моя любовница/);
 });
+
+test("owner-enabled shared knowledge reaches all four and no outsiders",async()=>{
+ const world={city_sofia_relationship_trial:{...row,sharedKnowledge:true}};
+ for(const [id,otherNames] of [[a,["Влад","Дмитрий"]],[v,["Артём","Дмитрий"]],[d,["Артём","Влад"]]]){
+  const text=formatOwnSofiaRelationshipTrial({...spec,world,actorId:id});
+  assert.match(text,/София — моя любовница/);
+  for(const name of otherNames)assert.ok(text.includes(name));
+  assert.match(text,/не означает, что мы знакомы ближе, видимся вместе или знаем подробности/);
+ }
+ for(const actorId of ["mayor","max","daria"])assert.equal(formatOwnSofiaRelationshipTrial({...spec,world,actorId}),"");
+ const {cityTextDialogueInput}=await import("../src/city-text-dialogue.js");
+ const roster=[{id:a,name:"Артём",age:30},{id:"mayor",name:"Мэр",age:45}];
+ const input=recipient=>cityTextDialogueInput({...spec,world,roster,cityMs:now,payload:{recipient,message:"Как дела?"}}).messages[0].content;
+ assert.match(input(a),/Влад и Дмитрий/);
+ assert.doesNotMatch(input("mayor"),/ЛИЧНЫЙ СТАТУС ОТНОШЕНИЙ/);
+});
