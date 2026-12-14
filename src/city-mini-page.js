@@ -2055,7 +2055,19 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       for(const [key,title] of Object.entries(options||{})){
         const option=element("option",title);option.value=key;select.append(option);
       }
-      placeCityCharacterArt(figure,person,"full",person.characterId===phonePins[1]?${JSON.stringify(kiraProfileLook)}:options?select.value:undefined);
+      const portrait=person.characterId===sofiaId && /^\\/city-civic-art\\/sofia-studio-[a-f0-9]{20}\\.webp$/u.test(person.portraitUrl||"")?person.portraitUrl:null;
+      if(portrait){
+        figure.className="profile-detail-art";
+        const photo=element("img");photo.alt="Студийный портрет Софии";
+        photo.addEventListener("error",()=>{
+          if(profileFigureId!==person.characterId||!figure.contains(photo))return;
+          figure.className="profile-detail-art city-silhouette-frame";
+          placeCityCharacterArt(figure,person,"full");
+        },{once:true});
+        figure.replaceChildren(photo);photo.src=portrait;
+      }else{
+        placeCityCharacterArt(figure,person,"full",person.characterId===phonePins[1]?${JSON.stringify(kiraProfileLook)}:options?select.value:undefined);
+      }
     }
     byId("profile-name").textContent=person.name;
     byId("profile-quick-gift").hidden=!data?.commerceAvailable;
