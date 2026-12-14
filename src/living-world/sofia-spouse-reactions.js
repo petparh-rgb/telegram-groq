@@ -8,6 +8,10 @@ import {readProjectFunding} from "./project-funding.js";
 import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
 
 const H=3600000,MAX=32,field="city_sofia_spouse_reactions";
+export const sofiaBankFirstAsk=Object.freeze({
+ warm:"Макс, я весь день думаю о том, что про тебя пишут. Ты ведь ничего такого не сделал, а они повторяют это так, будто всё уже доказано. Я знаю, ты не любишь интервью. Может, скажешь сам пару слов о банке? Мне тяжело смотреть, как они портят твоё имя.",
+ reserved:"Меня правда тревожит, что штаб Гранова превращает твоё молчание в обвинение. Может, стоит ответить коротко и по фактам? Давать интервью для этого не нужно.",
+});
 const allowed=new Set(["proud","worried","thoughtful","disappointed"]);
 const stamp=x=>Number.isSafeInteger(x)&&x>=0;
 const compact=(s,n)=>String(s??"").replace(/[\x00-\x1f\x7f\s]+/gu," ").trim().slice(0,n);
@@ -25,6 +29,21 @@ function ledger(world,worldId){
 const readiness=({world,cityMs})=>stamp(cityMs)&&Boolean(readCityClock(world?.city_clock))&&
  !readCityClock(world.city_clock).paused&&world.city_clock?.manualPause!==true&&!cityClockPending(world)&&!world.pending_incoming_call&&
  !world.per_character?.[citySofiaId]?.living_world_vacation_id;
+export function isSofiaBankRefusal(value,{direct=false}={}){
+ const q=String(value??"").trim();
+ if(!q||q.length>500||q.includes("?")||/^[«"“„]/u.test(q))return false;
+ if(direct&&/^(?:нет|не сейчас|не буду|не хочу|давай позже|без комментариев)[.!…\s]*$/iu.test(q))return true;
+ return /(?:^|[\s,.!;])(?:не (?:буду|хочу|стану) (?:давать интервью|отвечать|делать заявление|выступать|говорить (?:публично|с прессой)|комментировать)|лучше (?:пока )?промолчу|пока (?:ничего )?не (?:публикуй|отвечаю)|оставлю это без комментариев)(?=$|[\s,.!;])/iu.test(q);
+}
+export function didSofiaBankAsk(value){return Object.values(sofiaBankFirstAsk).includes(String(value??"").trim());}
+export function recordSofiaBankRefusal({world,worldId,cityMs,sourceId,channel}){
+ const response=readBankPublicResponse({world,worldId,cityMs});
+ const prior=ledger(world,worldId),s=world?.[municipalBankField];
+ const asked=prior?.find(r=>r.id===id(worldId,"bank-silence:"+response?.silenceAt));
+ if(!response?.silent||response.statement||!asked||asked.noticedAt>cityMs||Object.hasOwn(s,"wifeSilenceRefusal")||
+    !["home","call"].includes(channel)||typeof sourceId!=="string"||!sourceId||sourceId.length>128)return world;
+ return {...world,[municipalBankField]:{...s,wifeSilenceRefusal:{at:cityMs,source:id(worldId,channel,sourceId),channel}}};
+}
 function candidates({world,worldId,roster,cityMs}){
  const result=[],municipal=world[municipalBankField];
  const scope={world,worldId,cityMs};
@@ -59,8 +78,15 @@ function candidates({world,worldId,roster,cityMs}){
   const response=readBankPublicResponse(scope);
   if(response?.silent&&!response.statement)add("bank-silence:"+response.silenceAt,response.silenceAt,5,"worried",
    "Штаб Гранова использует отсутствие публичного ответа Макса, чтобы усилить слухи о банке.",
-   "Макс, я знаю, ты не любишь интервью. Но пока ты молчишь, Гранов говорит за тебя. Может, скажешь сам пару слов о банке? Не обязательно идти на интервью. Я просто не хочу, чтобы за тебя всё решили другие.",
-   "Я прочитала, как штаб Гранова обыгрывает твоё молчание. Может, стоит ответить коротко и по фактам? Давать интервью для этого не нужно.");
+   sofiaBankFirstAsk.warm,sofiaBankFirstAsk.reserved);
+  const refusal=municipal.wifeSilenceRefusal;
+  if(response?.silent&&!response.statement&&stamp(refusal?.at)&&
+    refusal.at>=response.silenceAt&&/^[a-f0-9]{24}$/u.test(refusal.source)&&
+    cityMs>=refusal.at+24*H&&cityMs<=response.silenceAt+7*24*H)
+   add("bank-silence-retry:"+response.silenceAt,refusal.at+24*H,6,"worried",
+    "Макс отказался от публичного ответа; нападки Гранова продолжаются. София может один раз попросить его передумать.",
+    "Макс, помню, ты отказался, и я не стала спорить. Но они продолжают очернять твоё имя. Мне очень больно на это смотреть. Пожалуйста, подумай ещё раз: не об интервью, а о коротком заявлении. Если скажешь нет, я больше не буду настаивать.",
+    "Ты уже сказал, что не хочешь отвечать. Я это уважаю. Но нападки не стихли, и мне за тебя тревожно. Подумай ещё раз о коротком заявлении. Если не захочешь, больше не подниму это первой.");
   const banking=readMunicipalBankNews(scope);
   const titleBuy=banking.find(x=>x.key==="municipal-bank-sale"),
     invested=banking.find(x=>x.key==="municipal-bank-recapitalized"),
