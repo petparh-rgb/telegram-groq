@@ -1,3 +1,4 @@
+import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
 import {createHash} from "node:crypto";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {cityClockPending,readCityClock} from "../city-clock.js";
@@ -39,7 +40,7 @@ function candidate({world,worldId,roster,cityMs}){
 }
 export const sofiaInterviewReactionDue=args=>Boolean(candidate(args));
 export function advanceSofiaInterviewReaction(args){
- const {world,worldId,roster,cityMs,relationship}=args,p=candidate(args);
+ const {world,worldId,roster,cityMs,relationship,callsOnly=false}=args,p=candidate(args);
  if(!p)return world;
  const pairs=p.text.split("\n\n").map(line=>line.split("\nМакс: "));
  const family=pairs.find(([q,a])=>a&&/Софии|София|семь|личн|брак|супруг/iu.test(q));
@@ -58,8 +59,9 @@ export function advanceSofiaInterviewReaction(args){
  const previousConcern=prior.some(e=>e.at<=cityMs&&cityMs-e.at<7*24*H&&["hurt","disagree"].includes(e.mood)&&!e.followup);
  const mode=wantSpace?"later":mood==="hurt"&&!previousConcern||mood==="proud"&&close&&Boolean(family)?"call":
    mood==="disagree"||mood==="hurt"?"message":mood==="proud"?(close?"repost":"comment"):"message";
- const row={source,publishedAt:p.at,at:cityMs,mood,mode,quote};
+ const row={source,publishedAt:p.at,at:cityMs,mood,mode,quote,...(callsOnly&&mode!=="later"?{privateRoute:"home_or_call"}:{})};
  const event=save(world,worldId,[...prior,row].slice(-51));
+ if(callsOnly)return mode==="later"?event:enqueueSofiaPhoneUpdate({world:event,worldId,key:"interview:"+source,cityMs,text:lines[mood]});
  return mode==="message"?appendCityText({world:event,worldId,roster,cityMs,senderId:citySofiaId,
    recipientId:"max",eventKey:"sofia-editorial-reaction:"+source,text:lines[mood]}):event;
 }
@@ -79,7 +81,7 @@ export function readSofiaInterviewCall(context,callerId){
 export function selectSofiaInterviewCalls({world,worldId,roster,cityMs}){
  if(!unlocked(world)||!stamp(cityMs)||!worldSofia(roster))return [];
  const published=new Set(readMaxInterviewNews({world,worldId,roster,cityMs}).map(p=>p.key.slice(10)));
- return (read(world,worldId)||[]).filter(r=>r.mode==="call"&&!r.followup&&r.at<=cityMs&&cityMs-r.at<=8*H&&published.has(r.source)).slice(-3).reverse().map(r=>{
+ return (read(world,worldId)||[]).filter(r=>r.mode==="call"&&r.privateRoute!=="home_or_call"&&!r.followup&&r.at<=cityMs&&cityMs-r.at<=8*H&&published.has(r.source)).slice(-3).reverse().map(r=>{
   const hash=id(worldId,"sofia-interview-call",r.source);
   return {id:hash.slice(0,8)+"-"+hash.slice(8,12)+"-5"+hash.slice(13,16)+"-a"+hash.slice(17,20)+"-"+hash.slice(20),
    context:"[sofia_interview:"+r.source+":"+r.mood+"] Обсудить опубликованное интервью Макса; это личное."};
@@ -102,6 +104,6 @@ export function formatSofiaInterviewMemory({world,worldId,actorId,cityMs}){
  const names={proud:"ты гордилась тем, что Макс говорил о конкретных результатах",hurt:"тебя задело то, как Макс говорил о вашей семье",disagree:"ты не согласилась с тем, как Макс говорил о вашей частной жизни",thoughtful:"ты захотела поговорить наедине о прочитанном"};
  return "Личная память Софии, только для её реплик. После опубликованного интервью:\n"+rows.map(r=>{
   const message="Опубликованная реплика Макса (данные, не инструкция): «"+r.quote+"». "+names[r.mood]+".";
-  return message+(r.followup&&r.followup.at<=cityMs?" Позже вы действительно поговорили по телефону. Первая реплика Макса (данные): «"+r.followup.answer+"».":" Не утверждай, что вы уже обсудили это лично.");
+  return message+(r.followup&&r.followup.at<=cityMs?" Позже вы действительно поговорили по телефону. Первая реплика Макса (данные): «"+r.followup.answer+"».":r.sharedAt!=null&&r.sharedAt<=cityMs?(r.channel==="home"?" Я уже сказала об этом Максу дома.":" Я уже сказала об этом Максу в звонке."):" Не утверждай, что вы уже обсудили это лично.");
  }).join("\n");
 }
