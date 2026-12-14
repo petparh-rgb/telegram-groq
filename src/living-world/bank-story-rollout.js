@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 export const bankStoryDay=86_400_000;
 const H=3_600_000,D=bankStoryDay;
 const time=n=>Number.isSafeInteger(n)&&n>=0;
@@ -64,5 +65,11 @@ export function publishBankPublicResponse(scope){
  const {world,worldId,cityMs,kind}=scope;
  const response=readBankPublicResponse(scope);
  if(!response?.quote||response.quote.kind!==kind)return null;
- return {...world,[field]:{...state(world,worldId),publicStatement:{at:cityMs,kind,text:response.quote.text}}};
+ const next={...world,[field]:{...state(world,worldId),publicStatement:{at:cityMs,kind,text:response.quote.text}}};
+ const queue=world.city_sofia_phone_updates;
+ if(queue?.worldId===worldId&&Array.isArray(queue.items)){
+  const key="spouse:"+createHash("sha256").update(JSON.stringify([worldId,"bank-silence:"+response.silenceAt])).digest("hex").slice(0,24);
+  next.city_sofia_phone_updates={...queue,items:queue.items.filter(item=>item.key!==key||item.heardAt!==null)};
+ }
+ return next;
 }
