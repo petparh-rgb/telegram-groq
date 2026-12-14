@@ -127,7 +127,7 @@ test("Sofia's verified appointment is public and the bank is her primary weekday
   assert.equal(plan.locationId,"bank");
   assert.equal(plan.businessRole,"manager");
  }
- for(const date of ["2026-12-11T09:59Z","2026-12-11T17:00Z","2026-12-12T10:00Z"])
+ for(const date of ["2026-12-10T12:01Z","2026-12-11T09:59Z","2026-12-11T17:00Z","2026-12-12T10:00Z"])
   assert.notEqual(getCityZoneRoutine(resident,new Date(date))?.cityBusinessId,"bank");
  const removed=act(appointed,"business_role",{listingId:"bank",kind:"remove"},3).world;
  assert.equal(readSofiaBankAppointment(scope(removed,at+H)),null);

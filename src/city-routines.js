@@ -262,11 +262,13 @@ export function getCityRoutine(character, now = new Date()){
     r.locationId===base.scheduledZoneId||getCityLocation(base.locationId)?.parent===r.locationId)&&
     !["Свободное время","Тренировка"].includes(base.activity)&&!base.cityHoliday)base=null;
  const hourOfDay=now.getUTCHours(),weekDay=now.getUTCDay();
- const leadsBank=String(character?.id)===citySofiaId&&isAdult(character)&&character.cityBusinesses?.some(b=>
-   b.id==="bank"&&b.role==="manager"&&b.since<=now.getTime());
+ const bankDuty=String(character?.id)===citySofiaId&&isAdult(character)?character.cityBusinesses?.find(b=>
+   b.id==="bank"&&b.role==="manager"&&b.since<=now.getTime()):null;
+ const leadsBank=Boolean(bankDuty);
+ const firstDayPassed=leadsBank&&Math.floor(bankDuty.since/86400000)<Math.floor(now.getTime()/86400000);
  // An actual bank appointment is her primary weekday job, ahead of the
  // previous gym/leisure/agency routine; plans are not observed presence.
- if(leadsBank&&weekDay>=1&&weekDay<=5&&hourOfDay>=10&&hourOfDay<17&&!base?.cityHoliday)
+ if(firstDayPassed&&weekDay>=1&&weekDay<=5&&hourOfDay>=10&&hourOfDay<17&&!base?.cityHoliday)
    return {characterId:String(character.id),name:String(character.name),locationId:"bank",activity:"Управление городским банком",
     businessRole:"manager",cityBusinessId:"bank",...(character.cityAddresses?.work?.locationId==="bank"?{workplaceId:character.cityAddresses.work.id}:{})};
  if(!character?.cityBusinesses?.length||!isAdult(character)||base?.cityHoliday||
