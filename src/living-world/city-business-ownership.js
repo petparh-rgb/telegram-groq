@@ -39,7 +39,6 @@ export function transferBusiness({world,worldId,playerId,listingId,recipientId,c
  const l=ledger(world,worldId,playerId),e=l?.entries?.[listingId],offer=cityBusinessListing(listingId);
  if(!l||!commercial(offer)||!valid(e,cityMs)||e.transferredAt!==undefined||!residentKey(recipientId)||recipientId===playerId)return null;
  const recovery=listingId==="bank"?readBankRecovery({world,worldId,cityMs}):null;
- if(recovery?.status==="needs_capital")return null;
  const completed=bookBusinessDays(offer,e,Math.floor(cityMs/businessDay)-1,recovery);
  const archived={gross:completed.gross,costs:completed.costs,paid:completed.paid,lastProfit:completed.lastProfit};
  return {...world,[field]:{...l,entries:{...l.entries,[listingId]:{...completed,transferredAt:cityMs,recipientId,
