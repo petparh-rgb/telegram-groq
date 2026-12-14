@@ -1,3 +1,4 @@
+import {formatOwnSofiaRelationshipTrial} from "./living-world/sofia-relationship-trial.js";
 import {formatMunicipalBankContext,formatSofiaMunicipalConcern,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
 import {formatOwnEmployerMemory,formatPublicBusinessOwnership,replyFromEmployerMemory,replyFromPublicBusinessOwnership} from "./living-world/city-business-staff.js";
 import {formatSofiaCareerMemory,replyFromSofiaCareerMemory} from "./living-world/sofia-career-memory.js";
@@ -50,6 +51,7 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  const roleStyle=(Object.hasOwn(staff,profileKey)?staff[profileKey]:Object.hasOwn(named,n)?named[n]:null)||"Отвечай своим голосом согласно характеру и переписке, без формального тона по умолчанию.";
  const sofia=resident.id===citySofiaId;
  const careerMemory=formatSofiaCareerMemory({world,worldId,actorId:resident.id,cityMs});
+ const relationshipTrial=formatOwnSofiaRelationshipTrial({world,worldId,actorId:resident.id,realMs});
  const employerScope={world,worldId,roster,actorId:resident.id,cityMs,question:payload.message};
  const employerMemory=formatOwnEmployerMemory(employerScope);
  const publicBusinesses=formatPublicBusinessOwnership(employerScope);
@@ -64,11 +66,12 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  const kept=retry?recent.slice(0,-1):recent;
  const prior=kept.map(r=>({автор:r.mine?"Макс":resident.name,текст:tidy(r.text,550)}));
  return {point,careerReply,name:resident.name,sofia,foreign:roster.filter(x=>x.id!==resident.id).map(x=>x.name).filter(Boolean).concat("Макс"),
-  contextKey:JSON.stringify([recent.map(r=>[r.id,r.text]),point,appointmentMemory,holidayMemory,careerMemory,employerMemory,publicBusinesses,municipalNews,wifeConcern]),priorReplies:recent.filter(r=>!r.mine).map(r=>r.text),
+  contextKey:JSON.stringify([recent.map(r=>[r.id,r.text]),point,appointmentMemory,holidayMemory,careerMemory,employerMemory,publicBusinesses,municipalNews,wifeConcern,relationshipTrial]),priorReplies:recent.filter(r=>!r.mine).map(r=>r.text),
   recallQuery:resolveStoryRecallQuery(payload.message,kept.filter(r=>r.mine).map(r=>r.text)),
   messages:[{role:"system",content:[
    "Ты пишешь одну новую реплику вымышленного совершеннолетнего персонажа в личный телефонный чат Максу. Ответь на конкретный смысл последнего сообщения и при необходимости подхвати одну деталь недавнего разговора.",
    currentPlaceInstruction(point),
+   relationshipTrial,
    "Пиши по-русски, как в живой переписке: обычно одно-три коротких предложения, можно не задавать вопрос. Не отвечай дежурным «Я на связи», «Что случилось?» или «Расскажи подробнее», если и так ясно, что ответить. Не ставь имя перед репликой и не описывай позы, мимику и действия звёздочками.",
    ...(sofia?[SOFIA_COOPERATIVE_TONE,SOFIA_WITH_MAX_TONE,buildProfanityContext(resident,true),
     "София — жена Макса. Старые приказы в переписке не образец речи. Если нужна помощь или хочется чего-то вместе, задай вопрос без давления, предложи помочь сама или скажи, чего тебе хочется; не прописывай действия Макса. Не превращай каждое сообщение в признание или обращение «любимый»."]: [roleStyle]),

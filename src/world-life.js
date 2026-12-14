@@ -1,3 +1,4 @@
+import {formatOwnSofiaRelationshipTrial,readSofiaRelationshipTrial} from "./living-world/sofia-relationship-trial.js";
 import {formatSofiaSpouseReactionMemory} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,sofiaPhoneUpdateField} from "./living-world/sofia-phone-updates.js";
 import {advanceMunicipalBank,formatMunicipalBankContext,formatSofiaMunicipalConcern,municipalBankDue,municipalBankField} from "./living-world/municipal-bank-sale.js";
@@ -1009,6 +1010,7 @@ export function createWorldLifeSystem({
       });
       const sofiaOpening = chooseSofiaRomanticOpening({
         characters: simulationCharacters, relationships: encounterRelations, occupiedIds,
+        preferredPartnerIds:readSofiaRelationshipTrial({world:storedPreviousState,worldId:String(worldId),realMs:now}),
         cooldowns: storedPreviousState.private_message_cooldowns,
         history: storedPreviousState.sofia_private_encounters, now, cooldownMs: PRIVATE_MESSAGE_COOLDOWN_MS,
         preferDriver:storedPreviousState.sofia_mode==="free_cuckold",
@@ -2111,6 +2113,7 @@ export function createWorldLifeSystem({
       const projectFundingContext=formatProjectFundingContext({world:cached.state,worldId:key,actorId,
         cityMs:cityTimeAt(clock,nowMs).getTime()});
       const replyCityMs=cityTimeAt(clock,nowMs).getTime();
+      const privateRelationshipTrial=formatOwnSofiaRelationshipTrial({world:cached.state,worldId:key,actorId,realMs:nowMs});
       const sofiaSocialContext=formatSofiaPhotoInterest({world:cached.state,worldId:key,actorId,cityMs:replyCityMs,
         photos:actorId===citySofiaId?readSofiaPublicPhotoTopics(cached.state,key,replyCityMs):[]});
       let sofiaFlirtContext="";
@@ -2128,9 +2131,10 @@ export function createWorldLifeSystem({
       const venueIncidentContext=formatCityVenueIncidentContext({
         world:cached.state,worldId:key,characterId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs
       });
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext && !sofiaInterviewMemory && !sofiaCareerMemory && !employerMemory && !publicBusinessMemory && !civicBankContext && !wifeConcern) return "";
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext && !sofiaInterviewMemory && !sofiaCareerMemory && !employerMemory && !publicBusinessMemory && !civicBankContext && !wifeConcern && !privateRelationshipTrial) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
+        privateRelationshipTrial,
         financialContext,
         friendsContext,
         formatOwnCityInterviewContext({world:cached.state,worldId:key,actorId,cityMs:cityTimeAt(clock,nowMs).getTime()}),

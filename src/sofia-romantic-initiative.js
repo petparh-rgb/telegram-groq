@@ -9,7 +9,7 @@ const pairKey = (a,b) => [a,b].sort().join(":");
 
 // Give the background simulator one opening; never create a meeting or expose
 // raw relationship numbers. Both characters still decide what happens.
-export function chooseSofiaRomanticOpening({characters, relationships, occupiedIds, cooldowns, history, now, cooldownMs, preferDriver=false,driverMinutes=0}) {
+export function chooseSofiaRomanticOpening({characters, relationships, occupiedIds, cooldowns, history, now, cooldownMs, preferDriver=false,driverMinutes=0,preferredPartnerIds=[]}) {
   if (!Number.isFinite(now) || !Number.isFinite(cooldownMs) || !Array.isArray(characters)
     || !Array.isArray(relationships) || history?.at(-1)?.endedAt === null) return null;
   const sofias = characters.filter(c => role(c?.name) === "софия");
@@ -38,6 +38,7 @@ export function chooseSofiaRomanticOpening({characters, relationships, occupiedI
     }
   }
 
+  const preferred = new Set(Array.isArray(preferredPartnerIds)?preferredPartnerIds:[]);
   const candidates = characters.flatMap(c => {
     const id = String(c?.id);
     if (!isAdult(c) || id === actor || role(c.name) === "макс" || occupied.has(id)) return [];
@@ -45,8 +46,8 @@ export function chooseSofiaRomanticOpening({characters, relationships, occupiedI
     const contactedAt = Date.parse(cooldowns?.[pairKey(actor,id)] ?? "");
     if (mutual < MIN_MUTUAL || Number.isFinite(contactedAt) && now - contactedAt < cooldownMs) return [];
     const driver=preferDriver&&mutual>=85&&c.citySchedule?.profile_key===SOFIA_DRIVER_PROFILE;
-    return [{id, rank:mutual+(driver?8+Math.min(42,Math.floor(Math.max(0,Number(driverMinutes)||0)/3)):0), recentAt:recent.get(id)??0}];
+    return [{id, preferred:preferred.has(id), rank:mutual+(driver?8+Math.min(42,Math.floor(Math.max(0,Number(driverMinutes)||0)/3)):0), recentAt:recent.get(id)??0}];
   });
-  candidates.sort((a,b) => a.recentAt - b.recentAt || b.rank - a.rank || a.id.localeCompare(b.id));
+  candidates.sort((a,b) => Number(b.preferred)-Number(a.preferred) || a.recentAt - b.recentAt || b.rank - a.rank || a.id.localeCompare(b.id));
   return candidates.length ? { initiator_id: actor, other_id: candidates[0].id } : null;
 }
