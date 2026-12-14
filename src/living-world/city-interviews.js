@@ -1,3 +1,4 @@
+import {municipalBankField,readMunicipalBankBudget} from "./municipal-bank-sale.js";
 // Interview actions are part of the simulator's commit, never inferred
 // from acceptance, plans or a model writing that two people met.
 import {readCityClock,cityClockPending} from "../city-clock.js";
@@ -24,7 +25,17 @@ function role(characters,profile){
  return candidates.length===1?candidates[0]:null;
 }
 
+const vetrovId="e45b1892-d41c-4fdd-a206-220d289ea1ab";
+const bankSaleTopic="vetrov_bank_sale";
 const topics=Object.freeze({
+ [bankSaleTopic]:{
+  role:"vetrov",title:"Интервью с Андреем Ветровым: зачем город продаёт банк",topic:"interview-bank",illustration:"darya-interview",
+  ask:"Почему вы решили продать городской банк? И что это означает для сорока тысяч клиентов?",
+  answer:"Причина в дефиците городского бюджета. Мы продаём банковский бизнес, а не деньги вкладчиков. Сам переход собственности не меняет остатки на счетах.",
+  followUp:"Вы давно дружите с Максом. Как жителям убедиться, что он не получил условий, которых не было бы у другого покупателя?",
+  followAnswer:"Смотреть надо на оценку банка, условия продажи и итоговую цену. Моя дружба с Максом не заменяет эти документы. Я готов отвечать за решение мэрии.",
+  report:"Дарья Лебедева расспросила Андрея Ветрова о дефиците, положении клиентов банка и том, как город может проверить условия сделки. Это ответы Ветрова, а не доказательство отсутствия или наличия привилегий.",
+ },
  restaurant_funding:{
   role:"restaurant-owner", title:"Интервью: что изменится на террасе ресторана", topic:"interview-business", illustration:"darya-interview",
   ask:"Без рекламных обещаний: что уже оплачено и на что уйдут деньги?",
@@ -91,6 +102,7 @@ const artemRestaurantOwner="0129819b-5b1b-4509-bca6-8b4fc08f99ca";
 const isBusinessOwner=p=>adults(p)&&/^(?:владелец|владелица|собственник|собственница|основатель|основательница|руководитель|генеральный директор)\s+(?:крупной\s+|городской\s+)?(?:компании|сети|холдинга|фирмы|предприятия|ресторана|магазина|агентства|завода)(?:$|[\s.,])/iu.test(String(p.profession??""))&& !/мафи|криминаль|фиктивн/iu.test(String(p.profession??""));
 const guestFor=(topic,characters,expected)=>{
  const target=topics[topic].role;
+ if(target==="vetrov")return characters.find(p=>p?.id===vetrovId&&adults(p))??null;
  if(target==="restaurant-owner")return characters.find(p=>p?.id===artemRestaurantOwner&&adults(p))??null;
  if(target==="listed-business-owner")return characters.find(p=>p?.id===expected&&isBusinessOwner(p))??null;
  return role(characters,target);
@@ -104,7 +116,11 @@ function sources(world,worldId,cityMs){
  const cafe=readCityVenueIncidentNews({world,worldId,cityMs})
   .filter(e=>e.discussionTopic==="cafe"&&e.title==="Кафе закрыло террасу из-за ветра")
   .map(e=>({id:e.key,at:e.at,topic:"cafe_wind"}));
- return [...confirmed,...cafe].filter(e=>eventKey(e.id)&&stamp(e.at)&&e.at<=cityMs);
+ const b=world?.[municipalBankField],budget=readMunicipalBankBudget({world,worldId,cityMs});
+ const start=b?.announcedAt+6*H;
+ const bank=budget&&b?.worldId===worldId&&b.incumbent?.id===vetrovId&&stamp(start)&&start<=cityMs
+   ? [{id:"bank-sale-vetrov-"+b.announcedAt,at:start,topic:bankSaleTopic}] : [];
+ return [...bank,...confirmed,...cafe].filter(e=>eventKey(e.id)&&stamp(e.at)&&e.at<=cityMs);
 }
 // A weekly editorial topic can be proposed even on a quiet news day. A
 // proposal is not evidence that the official or proprietor said anything.
@@ -161,12 +177,16 @@ function hasInterviewPresence(world,worldId,row,plan,realMs,cityMs){
 }
 const isUnfinished=r=>r.status==="invited"||r.status==="asked";
 function interviewCandidate({world,worldId,characters,cityMs,items}){
- if(items.some(r=>isUnfinished(r)||cityMs-r.createdCityAt<2*D))return null;
+ if(items.some(isUnfinished))return null;
+ const cooling=items.some(r=>cityMs-r.createdCityAt<2*D);
  const journalist=role(characters,"city-journalist");
  if(!journalist||world.per_character?.[journalist.id]?.living_world_vacation_id)return null;
- for(const source of [...sources(world,worldId,cityMs).sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id)),...editorialLeads(characters,cityMs)]){
-  if((!source.id.startsWith("desk-")&&cityMs-source.at>5*D)||items.some(r=>r.sourceId===source.id))continue;
+ const candidates=sources(world,worldId,cityMs).sort((a,b)=>Number(b.topic===bankSaleTopic)-Number(a.topic===bankSaleTopic)||b.at-a.at||a.id.localeCompare(b.id));
+ for(const source of [...candidates,...editorialLeads(characters,cityMs)]){
+  const special=source.topic===bankSaleTopic;
+  if(!special&&cooling||!special&&!source.id.startsWith("desk-")&&cityMs-source.at>5*D||items.some(r=>r.sourceId===source.id))continue;
   const guest=guestFor(source.topic,characters,source.guestId);
+  if(special&&profileOf(guest)!=="city-mayor")continue;
   if(!guest||guest.id===journalist.id||world.per_character?.[guest.id]?.living_world_vacation_id)continue;
   return {source,journalist,guest};
  }
