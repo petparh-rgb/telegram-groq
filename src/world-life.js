@@ -736,7 +736,7 @@ export function createWorldLifeSystem({
             playerId:capitalizationPlayer,cityMs:window.cityEnd,realMs}):afterFoundation;
           const businessPlayer=businessDue?financeRoster(roster,String(worldId),afterInterest.living_world_finance_player_id)?.playerId:null;
           const afterBusiness=businessPlayer?advancePlayerBusinessIncome({world:afterInterest,worldId:String(worldId),
-            playerId:businessPlayer,cityMs:window.cityEnd,realMs}):afterInterest;
+            playerId:businessPlayer,characters:roster,cityMs:window.cityEnd,realMs}):afterInterest;
           const afterWallets=economyOn&&runnable?advanceLiveMoney({world:afterBusiness,worldId:String(worldId),roster,
             cityMs:window.cityEnd,realMs,advanceWallets:advanceResidentWallets}):afterBusiness;
           const afterResidentInterviews=advanceCityInterviews({world:afterWallets,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs,allowProposals:!deferForGeneration});

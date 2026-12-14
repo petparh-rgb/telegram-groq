@@ -250,7 +250,7 @@ const miniOptions={
     }
     const sponsors=[{id:"e45b1892-d41c-4fdd-a206-220d289ea1ab",name:"Андрей Ветров",age:47,citySchedule:{profile_key:"city-mayor"}}];
     const args={world:commerceWorld,worldId:world,characters:phase==="sponsor"?sponsors:
-      ["quick-gift","collect-order","home-keys","city-text"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,
+      ["quick-gift","collect-order","home-keys","city-text","business-close"].includes(phase)?[{id:sofia,name:"София",age:28}]:[],cityMs:time,
       realMs:time+(commerceWorld.living_world_phone_revision??0)+(commerceWorld.city_owned_businesses?.sequence?600:0),confirmedLocationId:location};
     if(!request)return {ok:true,state:readCommercePhone(args)};
     const liveGift=["collect-order","home-keys"].includes(phase)&&request.payload?.conversationId===storyId&&request.payload?.recipientId===sofia

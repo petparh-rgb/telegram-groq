@@ -223,7 +223,7 @@ export const nextCityRoutineBoundary = (at, end) => Math.min(end, (Math.floor(at
 
 export const isSofiaSharedHomeResident = character => normalize(character?.name)==="софия"&&character?.cityAddresses?.home?.unitId==="home";
 
-export function getCityRoutine(character, now = new Date()) {
+function unmanagedCityRoutine(character, now = new Date()) {
   const base=baseCityRoutine(character,now),addresses=character?.cityAddresses;
   if(!addresses)return base;
   const hour=now.getUTCHours(), night=hour>=(isSofiaSharedHomeResident(character)?22:23)||hour<6;
@@ -249,6 +249,24 @@ export function getCityRoutine(character, now = new Date()) {
   if(!base?.locationId&&h>=2&&h<8&&addresses.home.locationId==="residential")
     return {characterId:String(character.id),name:String(character.name),locationId:"residential",activity:"Возвращается в жилой район",homeUnitId:addresses.home.unitId};
   return base;
+}
+
+export function getCityRoutine(character, now = new Date()){
+ const base=unmanagedCityRoutine(character,now);
+ if(!character?.cityBusinesses?.length||!isAdult(character)||base?.cityHoliday||
+   base?.locationId&&!base.plannedHomeRest&&base.activity!=="Свободное время")return base;
+ const hour=now.getUTCHours(),day=now.getUTCDay(),night=hour===22||hour===23;
+ const dayWindow=[10,11,17,18].includes(hour);
+ if(!night&&!dayWindow)return base;
+ const eligible=character.cityBusinesses.filter(b=>{
+   const live=b.locationId==="nightclub"||b.locationId==="stripclub";
+   return b.since<=now.getTime()&&live===night&&residentPublicLocationAllowed(character,b.locationId,now)&&
+     (b.locationId!=="nightclub"||eligibleNightClubVisitor(character))&&getCityLocation(b.locationId);
+ });
+ if(!eligible.length)return base;
+ const job=eligible[(day+(night?0:hour>=17?1:0))%eligible.length],loc=getCityLocation(job.locationId);
+ return {characterId:String(character.id),name:String(character.name),locationId:loc.parent??loc.id,
+  scheduledZoneId:loc.id,activity:"Управление: "+job.name,businessRole:job.role};
 }
 
 export function formatRoutineReplyContext(character, cityTime) {

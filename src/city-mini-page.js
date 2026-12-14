@@ -3606,14 +3606,38 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       }
       if(!journal.length)panel.append(element("p","Операций пока нет.","muted"));
     }else if(commerceView==="business"){
-      panel.append(element("h3","Готовый бизнес"),element("p","В конце каждого полного игрового дня выручка за вычетом расходов зачисляется на счёт Макса. По выходным оборот выше.","muted"));
+      panel.append(element("h3","Готовый бизнес"),element("p","Чистая прибыль поступает владельцу. Управляющий ведёт заведение, но не получает права на бизнес.","muted"));
       for(const b of commerceList(s.businesses).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned))){
-        const row=commerceRow(b.name,b.owned?(b.owned.transferred?"Передано Софии":"В собственности Макса"):b.available?commerceCredit(b.price):"Не продаётся");
+        const row=commerceRow(b.name,b.owned?(b.owned.transferred?(b.owned.recipientId?"Подарено: "+commerceContact(b.owned.recipientId):"Передано Софии"):"В собственности Макса"):b.available?commerceCredit(b.price):"Не продаётся");
         row.append(element("p",b.details,"muted"));
         if(b.owned){
           row.append(element("p","Выручка: "+commerceCredit(b.owned.gross)+" · Расходы: "+commerceCredit(b.owned.costs),"muted"));
           row.append(element("p","Зачислено: "+commerceCredit(b.owned.paid)+" · Последний день: "+commerceCredit(b.owned.lastProfit),"muted"));
           if(b.owned.balance>0)row.append(element("p","Ожидает зачисления: "+commerceCredit(b.owned.balance),"muted"));
+          if(!b.owned.transferred){
+            if(b.owned.managerId)row.append(element("p","Управляющий: "+commerceContact(b.owned.managerId),"muted"));
+            const people=commerceList(s.businessPeople);
+            if(people.length){
+              const choice=commerceOptions([["","Выбрать жителя"],...people.map(p=>[p.id,p.name])],"Житель для "+b.name);
+              choice.disabled=disabled;
+              const gift=commerceButton("Подарить бизнес",()=>{
+                const who=choice.value;
+                if(!people.some(p=>p.id===who))return;
+                quoteCommerce("business_role",{listingId:b.id,kind:"gift",recipientId:who},
+                  "Подарить «"+b.name+"»? Получатель: "+commerceContact(who)+". Этот житель станет владельцем и получит будущую прибыль.");
+              },true);
+              const assign=commerceButton(b.owned.managerId?"Сменить управляющего":"Назначить управляющим",()=>{
+                const who=choice.value;
+                if(!people.some(p=>p.id===who)||who===b.owned.managerId)return;
+                quoteCommerce("business_role",{listingId:b.id,kind:"assign",recipientId:who},
+                  "Назначить управляющим «"+b.name+"»? "+commerceContact(who)+". Бизнес и прибыль остаются у Макса.");
+              },true);
+              choice.addEventListener("change",()=>{gift.disabled=disabled||!choice.value;assign.disabled=gift.disabled||choice.value===b.owned.managerId;});
+              row.append(commerceField("Житель",choice),gift,assign);
+            }
+            if(b.owned.managerId)row.append(commerceButton("Снять управляющего",()=>quoteCommerce("business_role",
+              {listingId:b.id,kind:"remove"},"Снять управляющего «"+b.name+"»? Собственник не изменится."),disabled));
+          }
         }else if(b.available){
           row.append(element("p","Обычный день: около "+commerceCredit(b.dailyProfit)+" чистой прибыли","muted"),
             commerceButton("Купить",()=>quoteCommerce("buy_business",{listingId:b.id,price:b.price},

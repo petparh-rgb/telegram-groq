@@ -1,5 +1,5 @@
 import {citySofiaId} from "../city-sofia-wardrobe.js";
-import {playerOwnedAgency,transferPlayerAgency} from "./city-business-ownership.js";
+import {playerOwnedAgency,registerSofiaAgencyIncome,transferPlayerAgency} from "./city-business-ownership.js";
 import {cityBusinessListing} from "./business-market-catalog.js";
 import {debitPlayerBusiness,readPlayerWallet} from "./city-economy.js";
 import {financeRoster} from "./finance-player.js";
@@ -96,10 +96,17 @@ export function finalizeSofiaCareer({world,worldId,storyId,cityMs,realMs}){
      !Number.isSafeInteger(cityMs)||!Number.isSafeInteger(realMs))return world;
   if(p.listingId===agencyId&&s.agency||p.listingId===fundId&&(!s.agency||s.agency.storyId===storyId||s.foundation))return world;
   const ownership={...p,openedAt:Math.max(p.cityAt,cityMs),finishedAt:realMs};
-  const transferred=p.ownedGift?transferPlayerAgency(world,worldId,cityMs,p.receiptId):world;
+  const transferred=p.ownedGift?transferPlayerAgency(world,worldId,cityMs,p.receiptId,p.ownerId):world;
   if(!transferred)return world;
-  return put(transferred,{...s,pending:null,...(p.listingId===agencyId?{agency:ownership}:
+  const closed=put(transferred,{...s,pending:null,...(p.listingId===agencyId?{agency:ownership}:
     {foundation:{...ownership,budget:p.price,nextAt:ownership.openedAt+2*DAY,grants:[]}})});
+  return p.listingId===agencyId?registerSofiaAgencyIncome(closed,worldId,ownership):closed;
+}
+export function grantPhoneAgencyToSofia({world,worldId,recipientId,playerId,cityMs,realMs}){
+ const s=readSofiaCareer(world,worldId),e=world?.city_owned_businesses?.entries?.[agencyId];
+ if(recipientId!==citySofiaId||s.agency||s.pending||e?.recipientId!==citySofiaId)return world;
+ return put(world,{...s,offer:null,agency:{listingId:agencyId,ownerId:citySofiaId,payerId:playerId,receiptId:e.receiptId,
+  openedAt:cityMs,finishedAt:realMs,cityAt:cityMs,paidAt:realMs,price:0,ownedGift:true}});
 }
 const projects=[
   ["Кружки после школы","Фонд оплатил материалы и оборудование для бесплатных занятий в школьных кружках.",420_000],

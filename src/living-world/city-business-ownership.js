@@ -7,6 +7,12 @@ const maxMoney=1_000_000_000_000;
 const money=n=>Number.isSafeInteger(n)&&n>=0&&n<=maxMoney;
 const time=n=>Number.isSafeInteger(n)&&n>=0&&n<=8_640_000_000_000_000;
 const field=businessOwnershipField;
+const residentKey=id=>typeof id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/u.test(id)&&!["constructor","prototype","__proto__","__player__"].includes(id);
+export function businessRecipient(character,playerId){
+ const id=String(character?.id??""),age=String(character?.age??"").trim();
+ return residentKey(id)&&id!==playerId&&!["max","макс"].includes(String(character?.name??"").trim().toLowerCase())&&
+   /^\d{1,3}$/u.test(age)&&+age>=18&&+age<=120;
+}
 const ledger=(world,worldId,playerId)=>{
  const value=world?.[field];
  if(value===undefined)return {worldId,ownerId:playerId,sequence:0,entries:{}};
@@ -23,10 +29,50 @@ export function playerOwnedAgency(world,worldId){
  const e=l?.entries?.["model-agency"];
  return e&&!e.transferredAt?e:null;
 }
-export function transferPlayerAgency(world,worldId,cityMs,receiptId){
- const l=ledger(world,worldId,world?.living_world_finance_player_id),e=playerOwnedAgency(world,worldId);
- if(!l||!valid(e,cityMs)||e.receiptId!==receiptId)return null;
- return {...world,[field]:{...l,entries:{...l.entries,"model-agency":{...e,transferredAt:cityMs}}}};
+export function transferPlayerAgency(world,worldId,cityMs,receiptId,recipientId){
+ const e=playerOwnedAgency(world,worldId);
+ return e?.receiptId===receiptId?transferBusiness({world,worldId,playerId:world.living_world_finance_player_id,
+   listingId:"model-agency",recipientId,cityMs}):null;
+}
+export function transferBusiness({world,worldId,playerId,listingId,recipientId,cityMs}){
+ const l=ledger(world,worldId,playerId),e=l?.entries?.[listingId],offer=cityBusinessListing(listingId);
+ if(!l||!commercial(offer)||!valid(e,cityMs)||e.transferredAt!==undefined||!residentKey(recipientId)||recipientId===playerId)return null;
+ const completed=bookDays(offer,e,Math.floor(cityMs/businessDay)-1);
+ const archived={gross:completed.gross,costs:completed.costs,paid:completed.paid,lastProfit:completed.lastProfit};
+ return {...world,[field]:{...l,entries:{...l.entries,[listingId]:{...completed,transferredAt:cityMs,recipientId,
+  maxReserve:completed.balance,archived,managerId:null,appointedAt:null}}}};
+}
+export function assignBusinessManager({world,worldId,playerId,listingId,recipientId,cityMs}){
+ const l=ledger(world,worldId,playerId),e=l?.entries?.[listingId];
+ if(!l||!commercial(cityBusinessListing(listingId))||!valid(e,cityMs)||e.transferredAt!==undefined||
+    (recipientId!==null&&(!residentKey(recipientId)||recipientId===playerId))||(e.managerId??null)===recipientId)return null;
+ return {...world,[field]:{...l,entries:{...l.entries,[listingId]:{...e,managerId:recipientId,appointedAt:recipientId===null?null:cityMs}}}};
+}
+export function registerSofiaAgencyIncome(world,worldId,ownership){
+ const playerId=world?.living_world_finance_player_id;
+ if(!residentKey(playerId)||!residentKey(ownership?.ownerId)||ownership.payerId!==playerId||
+   !time(ownership.openedAt)||!/^[a-f0-9]{32}$/u.test(ownership.receiptId||""))return world;
+ const l=ledger(world,worldId,playerId);
+ if(!l)return world;
+ const e=l.entries["model-agency"];
+ // The scene's existing transfer is authoritative; never replace the owner
+ // of a business that Max assigned separately through the phone.
+ if(e&&(e.transferredAt===undefined||e.recipientId||e.receiptId!==ownership.receiptId))return world;
+ const entry=e??{since:ownership.openedAt,through:Math.floor(ownership.openedAt/businessDay),
+   receiptId:ownership.receiptId,balance:0,gross:0,costs:0,paid:0,lastProfit:0};
+ return {...world,[field]:{...l,entries:{...l.entries,"model-agency":{...entry,
+   transferredAt:e?.transferredAt??ownership.openedAt,recipientId:ownership.ownerId,maxReserve:entry.balance,
+   archived:{gross:entry.gross,costs:entry.costs,paid:entry.paid,lastProfit:entry.lastProfit}}}}};
+}
+export function readResidentBusinesses(state,worldId,actorId){
+ if(state?.worldId!==worldId||!residentKey(actorId)||!state.entries)return [];
+ return Object.entries(state.entries).flatMap(([id,e])=>{
+  const listing=cityBusinessListing(id);
+  if(!commercial(listing)||!e)return [];
+  const owner=e.recipientId===actorId&&time(e.transferredAt);
+  const manager=e.managerId===actorId&&time(e.appointedAt)&&e.transferredAt===undefined;
+  return owner||manager?[{id,name:listing.name,locationId:listing.locationId,role:owner?"owner":"manager",since:owner?e.transferredAt:e.appointedAt}]:[];
+ });
 }
 export function businessAvailability(world,worldId,playerId,listingId){
  const l=ledger(world,worldId,playerId),offer=cityBusinessListing(listingId);
@@ -54,55 +100,86 @@ function netDay(listing,day){
 }
 const valid=(e,at)=>e&&time(e.since)&&e.since<=at&&Number.isSafeInteger(e.through)&&
  e.through>=Math.floor(e.since/businessDay)&&[e.gross,e.costs,e.paid,e.balance,e.lastProfit].every(money)&&e.gross===e.costs+e.paid+e.balance;
+function bookDays(offer,e,last){
+ if(e.through>=last)return e;
+ const first=e.through+1,days=last-e.through,weeks=Math.floor(days/7);
+ let gross=0,costs=0;
+ for(let i=0;i<7;i++){
+  const line=netDay(offer,first+i),count=weeks+Number(i<days%7);
+  gross+=line.gross*count;costs+=line.costs*count;
+ }
+ if(!money(e.gross+gross)||!money(e.costs+costs)||!money(e.balance+gross-costs))return e;
+ const day=netDay(offer,last);
+ return {...e,through:last,gross:e.gross+gross,costs:e.costs+costs,balance:e.balance+gross-costs,lastProfit:day.gross-day.costs};
+}
 export function readCityBusinesses({world,worldId,playerId,cityMs}){
  const l=ledger(world,worldId,playerId);
  if(!l)return [];
  return Object.values(businessMarket).filter(commercial).map(offer=>{
   const e=Object.hasOwn(l.entries,offer.id)?l.entries[offer.id]:null;
-  const owned=valid(e,cityMs)?{since:e.since,gross:e.gross,costs:e.costs,paid:e.paid,balance:e.balance,
-    lastProfit:e.lastProfit,nextCloseAt:e.transferredAt?null:(e.through+2)*businessDay,transferred:!!e.transferredAt}:null;
+  const transferred=e?.transferredAt!==undefined;
+  const owned=valid(e,cityMs)?{since:e.since,
+    ...(transferred?(e.archived??{gross:e.gross,costs:e.costs,paid:e.paid,lastProfit:e.lastProfit}):
+      {gross:e.gross,costs:e.costs,paid:e.paid,lastProfit:e.lastProfit}),
+    paid:transferred?(e.archived?.gross??e.gross)-(e.archived?.costs??e.costs)-(e.maxReserve??e.balance):e.paid,
+    balance:transferred?e.maxReserve??e.balance:e.balance,
+    nextCloseAt:transferred?null:(e.through+2)*businessDay,transferred,
+    recipientId:transferred?e.recipientId??null:null,managerId:transferred?null:e.managerId??null}:null;
   return {id:offer.id,name:offer.name,locationId:offer.locationId,price:offer.price,details:offer.details,
     dailyProfit:offer.turnover-offer.cost,owned,available:!businessAvailability(world,worldId,playerId,offer.id)};
  });
 }
+const owner=(l,e)=>e.transferredAt===undefined?l.ownerId:e.recipientId;
+const reserve=e=>e.transferredAt===undefined?0:Math.min(e.balance,e.maxReserve??e.balance);
 export function businessSettlementDue({world,worldId,cityMs}){
  if(!time(cityMs)||world?.city_clock?.paused===true||world?.city_clock?.manualPause===true)return false;
  const l=ledger(world,worldId,world?.living_world_finance_player_id);
- const wallet=world?.living_world_city_economy?.accounts?.find?.(a=>a.actorId===l?.ownerId);
- const canPay=wallet?.balance<maxMoney&&wallet?.earned<maxMoney;
- return !!l&&Object.values(l.entries).some(e=>valid(e,cityMs)&&
-  (!e.transferredAt&&e.through<Math.floor(cityMs/businessDay)-1||canPay&&e.balance>0));
+ if(!l)return false;
+ if(registerSofiaAgencyIncome(world,worldId,world.city_sofia_career?.agency)!==world)return true;
+ const wallets=world?.living_world_city_economy?.accounts;
+ const canPay=id=>{
+  if(!residentKey(id))return false;
+  const a=wallets?.find?.(a=>a.actorId===id);
+  return a?a.balance<maxMoney&&a.earned<maxMoney:Array.isArray(wallets)&&wallets.length<100;
+ };
+ return Object.values(l.entries).some(e=>valid(e,cityMs)&&
+  (residentKey(owner(l,e))&&(e.transferredAt??0)<=cityMs&&e.through<Math.floor(cityMs/businessDay)-1||
+   canPay(owner(l,e))&&e.balance>reserve(e)||canPay(l.ownerId)&&reserve(e)>0));
 }
 export function settleBusinessAccounts({world,worldId,playerId,cityMs,pay}){
  if(!businessSettlementDue({world,worldId,cityMs}))return world;
- const l=ledger(world,worldId,playerId);
+ const migrated=registerSofiaAgencyIncome(world,worldId,world.city_sofia_career?.agency);
+ const l=ledger(migrated,worldId,playerId);
  if(!l||!Number.isSafeInteger(l.sequence+1))return world;
- const entries={...l.entries},last=Math.floor(cityMs/businessDay)-1;
- let changed=false;
+ const entries={...l.entries},last=Math.floor(cityMs/businessDay)-1,allowances=new Map();
+ let changed=migrated!==world;
+ const insert=(who,id,amount,prior)=>{
+  if(!residentKey(who)||amount<=0)return;
+  if(!allowances.has(who))allowances.set(who,[]);
+  allowances.get(who).push({id,amount,prior});
+ };
  for(const [id,e] of Object.entries(entries)){
   const offer=cityBusinessListing(id);
-  if(!commercial(offer)||!valid(e,cityMs)||e.transferredAt||e.through>=last)continue;
-  const first=e.through+1,days=last-e.through,weeks=Math.floor(days/7);
-  let gross=0,costs=0;
-  for(let i=0;i<7;i++){
-   const line=netDay(offer,first+i),count=weeks+Number(i<days%7);
-   gross+=line.gross*count;costs+=line.costs*count;
+  if(!commercial(offer)||!valid(e,cityMs))continue;
+  const who=owner(l,e);
+  const current=residentKey(who)&&(e.transferredAt??0)<=cityMs?bookDays(offer,e,last):e;
+  if(current!==e){changed=true;entries[id]=current;}
+  const kept=reserve(current);
+  insert(l.ownerId,id,kept,true);
+  insert(who,id,current.balance-kept,false);
+ }
+ let anyPaid=false;
+ for(const [who,shares] of allowances){
+  let left=pay(who,shares.reduce((n,x)=>n+x.amount,0),l.sequence+1);
+  if(!(left>0))continue;
+  anyPaid=true;
+  for(const {id,amount,prior} of shares){
+   if(!left)break;
+   const e=entries[id],paid=Math.min(left,amount);
+   entries[id]={...e,paid:e.paid+paid,balance:e.balance-paid,...(prior?{maxReserve:reserve(e)-paid}:{})};
+   left-=paid;
   }
-  if(!money(e.gross+gross)||!money(e.costs+costs)||!money(e.balance+gross-costs))continue;
-  const day=netDay(offer,last);
-  entries[id]={...e,through:last,gross:e.gross+gross,costs:e.costs+costs,
-   balance:e.balance+gross-costs,lastProfit:day.gross-day.costs};
-  changed=true;
  }
- const due=Object.values(entries).filter(e=>valid(e,cityMs)).reduce((n,e)=>n+e.balance,0);
- const transfer=pay(due,l.sequence+1);
- if(!changed&&!transfer)return world;
- let left=transfer?.amount??0;
- if(left>0)for(const [id,e] of Object.entries(entries)){
-  if(!valid(e,cityMs))continue;
-  const paid=Math.min(left,e.balance);
-  if(paid){entries[id]={...e,paid:e.paid+paid,balance:e.balance-paid};left-=paid;}
- }
- return {...world,[field]:{...l,sequence:l.sequence+Number(!!transfer),entries},
-   ...(transfer?{living_world_city_economy:transfer.state}:{})};
+ if(!changed&&!anyPaid)return world;
+ return {...migrated,[field]:{...l,sequence:l.sequence+Number(anyPaid),entries}};
 }
