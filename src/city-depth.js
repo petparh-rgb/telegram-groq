@@ -14,7 +14,7 @@ const groups = {
   home: "room", residential: "street", park: "open", center: "street",
   cafe: "room", office: "hall", mall: "hall", gym: "hall", reception: "hall",
   gymlounge: "room", restaurant: "room", waterfront: "open", cityhall: "hall",
-  modelagency:"hall", modelagencystudio:"room", bank: "hall", hotel: "hall", stripclub: "night", nightclub: "night",
+  businesscenter:"hall", businesscenteroffice:"room", modelagency:"hall", modelagencystudio:"room", bank: "hall", hotel: "hall", stripclub: "night", nightclub: "night",
 };
 const overrides = {
   homehall:"hall", hotelroom:"room", homebedroom:"room", homebathroom:"narrow", homebalcony:"street",

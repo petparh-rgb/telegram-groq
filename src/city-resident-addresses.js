@@ -56,12 +56,12 @@ export function cityResidentAddresses(worldId,person){
  const schedule=person?.citySchedule,slot=schedule?.schedule_location;
  const registeredJob=/работа|работает|приём|принимает|обслуживает|ведёт|консультирует|выступает|тренировки/iu.test(String(schedule?.schedule_activity||""));
  const configured=person?.sofiaOwnsAgency&&id===citySofiaId?["modelagencystudio","Модельное агентство «Линия»"]:mapped||declared?.slice(1)||(registeredJob&&getCityLocation(slot)&&!getCityLocation(slot).private?[slot,getCityLocation(slot).name]:null)||["officework","Рабочее место в деловом квартале"];
- const max=id==="max",loc=max?"officework":configured[0],place=cityPlaceIdentity(loc);
+ const max=id==="max",loc=max?"businesscenteroffice":configured[0],place=cityPlaceIdentity(loc);
  if(!place||getCityLocation(loc)?.private)return null;
  const shared=max||id===citySofiaId;
- return {characterId:id,home:housing(worldId,id,shared,shared||prestigeRoles.has(profile)),
+ return {characterId:id,home:housing(worldId,id,shared,shared||prestigeRoles.has(person?.staffOriginalSchedule?.profile_key??profile)),
   work:{id:"work-"+hash(worldId,id),buildingId:place.buildingId,roomId:place.roomId||"workroom-"+hash(loc,configured[1]),locationId:loc,
-    label:max?"Офис Макса":configured[1],scheduled:registeredJob&&Boolean(getCityLocation(slot))}};
+    label:max?"Кабинет Макса · Бизнес-центр":configured[1],scheduled:registeredJob&&Boolean(getCityLocation(slot))}};
 }
 
 

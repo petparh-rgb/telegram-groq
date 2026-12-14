@@ -1,8 +1,10 @@
 import {cityBusinessListing} from "./business-market-catalog.js";
+import {isSharedHomeLocation} from "../city-navigation.js";
+import {applyOwnedStaffDecision,initializeBusinessStaff,readBusinessTeam,readStaffHistory} from "./city-business-staff.js";
 import {rememberSofiaBusinessRole} from "./sofia-career-memory.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {grantPhoneAgencyToSofia} from "./sofia-career.js";
-import {assignBusinessManager,businessAvailability,businessRecipient,readCityBusinesses,registerBusinessPurchase,transferBusiness} from "./city-business-ownership.js";
+import {activateMaxBusinessCenter,businessAvailability,businessRecipient,readCityBusinesses,registerBusinessPurchase,transferBusiness} from "./city-business-ownership.js";
 import {createHash} from "node:crypto";
 import {appendCityMoneyReceipt,findCityMoneyRequest,closeCityMoneyRequest} from "./city-chat-money.js";
 import {appendCityText} from "../city-text-inbox.js";
@@ -30,7 +32,7 @@ const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const integer=v=>Number.isSafeInteger(v)&&v>=0;
 const fields=Object.freeze({
  chat_transfer:["recipientId","amount","requestId"], chat_gift:["recipientId","sku","amount","requestId"], chat_decline:["recipientId","requestId"],
- buy_business:["listingId","price"], business_role:["listingId","kind","recipientId"],
+ buy_business:["listingId","price"], business_staff:["listingId","kind","recipientId"], business_role:["listingId","kind","recipientId"],
  imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], fund_project:["requestId","decision","amount"], promise:["requestId"],
  family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
  item:["kind","itemId","orderId","giftId","recipientId","quantity","conversationType","conversationId"],
@@ -38,9 +40,12 @@ const fields=Object.freeze({
  ride:["kind","assetId","passengerId","fromId","toId","maxFare","rideId"],
  residence:["kind","propertyId","guestId","grantId"]
 });
+export const isBusinessCommerceAction=action=>["buy_business","business_role","business_staff"].includes(action);
+const storyIdValid=id=>typeof id==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(id);
 const noExtra=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 export function parseCommercePhoneAction(body){
- if(!noExtra(body,["action","revision","payload"])||!Object.hasOwn(fields,body.action)||!integer(body.revision)||!noExtra(body.payload,fields[body.action]))return null;
+ if(!noExtra(body,["action","revision","payload","storyId"])||!Object.hasOwn(fields,body.action)||!integer(body.revision)||
+    !noExtra(body.payload,fields[body.action])||body.storyId!==undefined&&(!isBusinessCommerceAction(body.action)||!storyIdValid(body.storyId)))return null;
  const p=body.payload;
  switch(body.action){
  case "chat_transfer":
@@ -51,6 +56,8 @@ export function parseCommercePhoneAction(body){
      (body.action==="chat_decline"?!hex(p.requestId):!integer(p.amount)||p.amount<1)||
      (body.action==="chat_gift"&&!cityInstantGiftStore(p.sku)))return null;break;
  case "imba":break;
+ case "business_staff":
+  if(!key(p.listingId)||!["hire","fire"].includes(p.kind)||!key(p.recipientId))return null;break;
  case "business_role":
   if(!key(p.listingId)||!["gift","assign","remove"].includes(p.kind)||
      (p.kind==="remove"?p.recipientId!==undefined:!key(p.recipientId)))return null;break;
@@ -101,11 +108,17 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
  const common={...s,actorId:s.playerId};
  const wallet=readPlayerWallet({...s,previous:world.living_world_city_economy});
  const inventory=readOwnerCommerce({...common,previous:world.living_world_city_inventory});
+ const portfolio=activateMaxBusinessCenter({...s,world});
  const residence=readResidenceView({...common,previous:world.living_world_private_residences,commerce:world.living_world_city_inventory});
  if(!wallet||!inventory||!residence)return null;
  return {revision:s.revision,currency:"city_credits",playerId:s.playerId,locationId:confirmedLocationId??null,wallet,inventory,residence,
   family:readFamilyBank({...common,previous:world.living_world_family_bank}),
-  businesses:readCityBusinesses({...s,world}),
+  businesses:readCityBusinesses({...s,world:portfolio}).map(item=>{
+   if(!item.owned)return item;
+   const team=readBusinessTeam({world:portfolio,worldId,listingId:item.id,roster:s.characters,cityMs});
+   return {...item,team,owned:{...item.owned,managerId:team?.managerId??null}};
+  }),
+  sofiaStaffActivity:readStaffHistory({world,worldId,actorId:citySofiaId,cityMs}).slice(-5),
   businessPeople:s.characters.filter(c=>businessRecipient(c,s.playerId)).map(c=>({id:String(c.id),name:String(c.name).slice(0,80)})),
   civicInstitutions:readCivicInstitutions({world,worldId,cityMs}),
   projectFunding:readProjectFunding({world,worldId,cityMs}).map(request=>({...request,
@@ -123,10 +136,12 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
  };
 }
 export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs,confirmedLocationId,request,conditionsEnabled=false,unavailableIds=[],liveGift=null}={}){
- const fail=reason=>({ok:false,reason,world});
+ const unchanged=world,fail=reason=>({ok:false,reason,world:unchanged});
  const s=scope({world,worldId,characters,cityMs,realMs}),a=parseCommercePhoneAction(request);
  if(!s||!a||!Array.isArray(unavailableIds))return fail("invalid_request");
  if(a.revision!==s.revision)return fail("stale_revision");
+ if(isBusinessCommerceAction(a.action)&&!isSharedHomeLocation(confirmedLocationId))return fail("business_home_only");
+ if(isBusinessCommerceAction(a.action)&&a.payload.listingId==="business-center")world=activateMaxBusinessCenter({...s,world});
  const p=a.payload,actorId=s.playerId,source="worldlife:"+worldId+":phone:"+(s.revision+1);
  const economy=world.living_world_city_economy,commerce=world.living_world_city_inventory,requests=world.living_world_family_requests;
  const wallet=readPlayerWallet({...s,previous:economy});
@@ -169,22 +184,30 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
  }
  case "imba":r=enableMaxImba({...common,previous:economy});if(r.ok)next.living_world_city_economy=r.state;break;
  case "transfer":r=applyPlayerTransfer({...common,previous:economy,recipientId:p.recipientId,amount:p.amount});if(r.ok)next.living_world_city_economy=r.state;break;
+ case "business_staff":{
+  const result=applyOwnedStaffDecision({world,worldId,listingId:p.listingId,ownerId:actorId,roster:s.characters,cityMs,
+   kind:p.kind,workerId:p.recipientId});
+  if(!result)return fail("business_unavailable");
+  next=p.kind==="fire"&&p.recipientId===citySofiaId?
+   rememberSofiaBusinessRole({world:result.world,worldId,listingId:p.listingId,cityMs,revision:s.revision+1,kind:"end"}):result.world;
+  r={ok:true};break;
+ }
  case "business_role":{
   const listed=cityBusinessListing(p.listingId);
   if(!listed)return fail("business_unavailable");
   if(p.kind!=="remove"&&!s.characters.some(c=>String(c.id)===p.recipientId&&businessRecipient(c,actorId)))
    return fail("participant_unavailable");
   const scope={world,worldId,playerId:actorId,listingId:p.listingId,recipientId:p.recipientId??null,cityMs};
-  const moved=p.kind==="gift"?transferBusiness(scope):assignBusinessManager(scope);
+  const moved=p.kind==="gift"?transferBusiness(scope):applyOwnedStaffDecision({world,worldId,listingId:p.listingId,
+   ownerId:actorId,roster:s.characters,cityMs,kind:p.kind,workerId:p.recipientId})?.world;
   if(!moved)return fail("business_unavailable");
   next=p.kind==="gift"&&p.listingId==="model-agency"?grantPhoneAgencyToSofia({...scope,world:moved,realMs}):moved;
-  const oldManager=world.city_owned_businesses?.entries?.[p.listingId]?.managerId;
+  const oldManager=readBusinessTeam({world,worldId,listingId:p.listingId,roster:s.characters,cityMs})?.managerId;
   if(p.recipientId===citySofiaId||oldManager===citySofiaId)
    next=rememberSofiaBusinessRole({world:next,worldId,listingId:p.listingId,cityMs,revision:s.revision+1,
     kind:p.recipientId===citySofiaId?p.kind:"end"});
-  if(p.recipientId){
-   const text=p.kind==="gift"?"Передаю тебе в собственность: "+listed.name+". Будущая прибыль теперь твоя.":
-     "Назначаю тебя управляющим: "+listed.name+". Собственником остаюсь я.";
+  if(p.kind==="gift"&&p.recipientId){
+   const text="Передаю тебе в собственность: "+listed.name+". Будущая прибыль теперь твоя.";
    next=appendCityText({world:next,worldId,roster:s.characters,senderId:"max",recipientId:p.recipientId,
     cityMs,eventKey:"business-role:"+String(s.revision+1),text});
   }
@@ -198,7 +221,8 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
   if(!r.ok)break;
   const purchased=registerBusinessPurchase({world:next,worldId,playerId:actorId,listingId:p.listingId,cityMs,receiptId:r.receipt.id});
   if(!purchased)return fail("business_unavailable");
-  next={...purchased,living_world_city_economy:r.state};
+  next=initializeBusinessStaff({world:{...purchased,living_world_city_economy:r.state},worldId,
+   listingId:p.listingId,roster:s.characters,cityMs});
   break;
  }
  case "buy":

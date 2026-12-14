@@ -252,7 +252,10 @@ function unmanagedCityRoutine(character, now = new Date()) {
 }
 
 export function getCityRoutine(character, now = new Date()){
- const base=unmanagedCityRoutine(character,now);
+ let base=unmanagedCityRoutine(character,now);
+ if(base?.locationId&&character?.cityStaffReleased?.some(r=>r.locationId===base.locationId||
+    r.locationId===base.scheduledZoneId||getCityLocation(base.locationId)?.parent===r.locationId)&&
+    !["Свободное время","Тренировка"].includes(base.activity)&&!base.cityHoliday)base=null;
  if(!character?.cityBusinesses?.length||!isAdult(character)||base?.cityHoliday||
    base?.locationId&&!base.plannedHomeRest&&base.activity!=="Свободное время")return base;
  const hour=now.getUTCHours(),day=now.getUTCDay(),night=hour===22||hour===23;
@@ -266,7 +269,7 @@ export function getCityRoutine(character, now = new Date()){
  if(!eligible.length)return base;
  const job=eligible[(day+(night?0:hour>=17?1:0))%eligible.length],loc=getCityLocation(job.locationId);
  return {characterId:String(character.id),name:String(character.name),locationId:loc.parent??loc.id,
-  scheduledZoneId:loc.id,activity:"Управление: "+job.name,businessRole:job.role};
+  scheduledZoneId:loc.id,activity:(job.role==="employee"?"Работа в заведении: ":"Управление: ")+job.name,businessRole:job.role,cityBusinessId:job.id};
 }
 
 export function formatRoutineReplyContext(character, cityTime) {

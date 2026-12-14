@@ -1,3 +1,4 @@
+import {readCityBackgroundPopulation} from "./city-background-population.js";
 import {cityBusinessListing} from "./living-world/business-market-catalog.js";
 import {cityHolidayClubAsset} from "./city-holiday-club-art.js";
 import {cityHolidayBanner,activeHolidayEvents} from "./city-holiday-season.js";
@@ -675,6 +676,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           : null,
         carOccupied: state.carOccupied === true,
         sharedHomePresent: isSharedHomeLocation(state.view.location.id) && state.sharedHomePresent === true,
+        backgroundPopulation:readCityBackgroundPopulation(state.cityNow),
         ...(state.sofiaCareerReputation&&["recognition","respect"].every(k=>Number.isInteger(state.sofiaCareerReputation[k])&&
           state.sofiaCareerReputation[k]>=0&&state.sofiaCareerReputation[k]<=100)?{
           sofiaCareerReputation:{recognition:state.sofiaCareerReputation.recognition,respect:state.sofiaCareerReputation.respect}

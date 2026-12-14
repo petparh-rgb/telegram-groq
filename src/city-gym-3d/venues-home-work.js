@@ -2,6 +2,7 @@
 const THEMES = {
  home:[0x393136,0x846856,0xfaab6b,0x6a3645], office:[0x303341,0x444c5c,0x59d5db,0x264f68],
  mall:[0x343646,0x6b5d77,0xdb95bf,0x684d85], cityhall:[0x52473b,0xa38965,0xffd294,0x6b383d],
+ businesscenter:[0x283641,0x597282,0xf1dfbd,0x556b7c],businesscenteroffice:[0x382d2a,0x826b57,0xffddb4,0x685846],
  modelagency:[0x332f38,0x755762,0xffd5e0,0x664259],
  hotel:[0x43383b,0x806952,0xffd294,0x644940], bank:[0x273b3e,0x436969,0x76e1cc,0x2a7667],
 };
@@ -9,7 +10,7 @@ const VENUES = {
  home:"townhouse",homehall:"hall",homeliving:"living",homekitchen:"kitchen",homebedroom:"bedroom",homebathroom:"bath",homebalcony:"balcony",
  hotel:"lobby",hotelroom:"bedroom",office:"quarter",officelobby:"lobby",officework:"desks",officemeeting:"conference",officebreak:"break",officerestroom:"wash",
  mall:"mallway",mallatrium:"atrium",mallshops:"shop",mallfood:"food",mallcinema:"cinema",mallparking:"garage",mallprivatelounge:"lounge",mallrestroom:"mallwash",
- cityhall:"civic",bank:"bank",modelagency:"lobby",modelagencystudio:"fashionstudio",
+ cityhall:"civic",bank:"bank",businesscenter:"lobby",businesscenteroffice:"desks",modelagency:"lobby",modelagencystudio:"fashionstudio",
 };
 const family = id=>Object.keys(THEMES).find(k=>id.startsWith(k));
 export const homeWorkVenueIds=Object.freeze(Object.keys(VENUES));

@@ -2,6 +2,7 @@ import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {appendCityText,readCityText} from "../city-text-inbox.js";
 import {projectWorldLocation} from "../city-world-location.js";
 import {cityBusinessListing} from "./business-market-catalog.js";
+import {readStaffHistory} from "./city-business-staff.js";
 import {readSofiaCareer} from "./sofia-career.js";
 
 export const sofiaCareerMemoryField="city_sofia_career_memory";
@@ -69,6 +70,14 @@ function facts({world,worldId,cityMs}){
    const text=publicRoleCopy(x.kind,offer.name);
    events.push({id:x.id,at:x.at,topic:"role",listingId:offer.id,label:offer.name,text,reply:text});
   }
+ }
+ for(const e of readStaffHistory({world,worldId,actorId:citySofiaId,cityMs})){
+  const name=cityBusinessListing(e.listingId)?.name;
+  if(!name)continue;
+  const text=(e.kind==="hire"?"Я приняла в команду: ":e.kind==="assign"?"Я выбрала управляющего: ":
+    e.kind==="fire"?"Я завершила работу с сотрудником: ":"Я сменила управляющего: ")+e.workerName+". Заведение: "+name+".";
+  events.push({id:e.id,at:e.at,topic:"staff",text,reply:text,
+   message:"Макс, новость по команде. "+text});
  }
  return events.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
 }

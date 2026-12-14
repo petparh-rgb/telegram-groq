@@ -33,6 +33,15 @@ def exercise(driver, fixture):
     page.goto(origin+"/city-app",wait_until="domcontentloaded")
     expect(page.locator("#hero-position")).to_contain_text("Жилой район")
 
+    expect(page.locator("#city-background-title")).to_contain_text("Фоновое население")
+    page.locator("#city-background-title").tap()
+    expect(page.locator("#city-background-counts")).to_contain_text("На работе")
+    page.locator("#city-business-open").tap()
+    expect(page.locator("#commerce-content")).to_contain_text("кадровые решения доступны только дома")
+    expect(page.locator(".commerce-row").filter(has_text="Цветочный бизнес").get_by_role("button",name="Купить",exact=True)).to_be_disabled()
+    expect(page.locator(".commerce-row").filter(has_text="Бизнес-центр")).to_contain_text("В собственности Макса")
+    page.locator("#city-bank-back").tap()
+
     def talk(question, goal, proposal=None):
         page.locator("#stories-tab").tap()
         page.locator("#story-list").get_by_role("button",name="Переписка",exact=True).first.tap()
@@ -80,6 +89,31 @@ def exercise(driver, fixture):
     assert state()["expenses"]==23_000_000 and "foundation" not in state()["career"]
     close()
     assert state()["career"]["foundation"]["budget"]==5_000_000
+    assert ctx.request.post(origin+"/fixture-state",headers={**headers,"X-Fixture-Phase":"career-business"}).ok
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#hero-position")).to_contain_text("Прихожая")
+    page.locator("#stories-tab").tap()
+    page.locator("#story-list").get_by_role("button",name="Переписка",exact=True).first.tap()
+    page.locator("#story-business-phone").tap()
+    shop=page.locator(".commerce-row").filter(has=page.get_by_text("Цветочный бизнес · флористика",exact=True))
+    shop.get_by_role("button",name="Купить",exact=True).tap()
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.post_data_json["action"]=="buy_business") as bought:
+        page.get_by_role("button",name="Подтвердить",exact=True).tap()
+    assert bought.value.ok,bought.value.text()
+    assert bought.value.request.post_data_json["storyId"]
+    expect(shop).to_contain_text("В собственности Макса")
+    shop.get_by_label("Житель для Цветочный бизнес · флористика").select_option(label="София")
+    shop.get_by_role("button",name="Нанять",exact=True).tap()
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.post_data_json["action"]=="business_staff") as hired:
+        page.get_by_role("button",name="Подтвердить",exact=True).tap()
+    assert hired.value.ok,hired.value.text()
+    shop.get_by_role("button",name="Уволить",exact=True).tap()
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.post_data_json["action"]=="business_staff") as fired:
+        page.get_by_role("button",name="Подтвердить",exact=True).tap()
+    assert fired.value.ok,fired.value.text()
+    expect(shop.get_by_role("button",name="Уволить",exact=True)).to_have_count(0)
+    page.locator("#city-bank-back").tap()
+    expect(page.locator("#story-transcript")).to_be_visible()
     assert ctx.request.post(origin+"/fixture-state",headers={**headers,"X-Fixture-Phase":"career-memory"}).ok
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#sofia-city-reputation")).to_contain_text("известность 3 / 100")

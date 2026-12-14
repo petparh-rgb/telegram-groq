@@ -91,7 +91,7 @@ const loadState=async()=>({
   ...(phase==="club_closed" ? {sofiaStatus:projectSofiaCityStatus({
     row:{world_state:{per_character:{[sofia]:{private_zone_id:"homekitchen",private_zone_at:now().toISOString()}}}},
     roster:[{id:sofia,name:"София",age:28}],currentId:location,now:now(),cityNow:now(),
-  })} : {}),view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
+  })} : {}),view:cityView({location_id:location},now()),cityNow:now(),paused:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),storyActive:opened||Boolean(npcActive)||["collect-order","home-keys"].includes(phase),initiative:location==="bank"&&["first","together"].includes(phase)?{characterId:phase==="first"?sofia:anna,offerId:phase==="first"?"10":"11"}:null,commerceAvailable:commerceFixture||careerFixture,venueCondition:phase==="first"&&location==="bank"?{title:"У стойки",text:"Сейчас очередь."}:null,visitors:getVisitors(),characters:[{name:"София",characterId:sofia,...(phase==="room-hop"?{sharedHomePresence:"confirmed"}:{})},{name:"Анна",characterId:anna},...(webFixture?[{name:"Алина",characterId:alina},{name:"Виктория",characterId:victoria}]:[]),...(resident?[resident]:[])]});
 const hallFixture=process.env.CITY_HALL_VISUAL_BACKDROP
   ?{bytes:readFileSync(process.env.CITY_HALL_VISUAL_BACKDROP),contentType:"image/png"}
   :{bytes:loanIllustration,contentType:"image/webp"};
@@ -248,6 +248,15 @@ const miniOptions={
     {id:"22222222-4c22-4b22-a222-222222222222",characterId:anna,name:"Анна",status:"declined",direction:"incoming",startedAt:now().toISOString()},
   ]:[],blocked:false}),commercePhone:async(id,request)=>{
     if(id!==user)return {ok:false,reason:"unavailable"};
+    if(careerFixture){
+      const params={world:careerWorld,worldId:world,characters:careerRoster,
+        cityMs:careerTime,realMs:++careerTime,confirmedLocationId:location};
+      if(!request)return {ok:true,state:readCommercePhone(params)};
+      if(!careerClosed&&request.storyId!==careerId)return {ok:false,reason:"world_busy"};
+      const result=applyCommercePhoneAction({...params,request});
+      if(result.ok)careerWorld=result.world;
+      return result;
+    }
     const time=now().getTime();
     if(phase==="home-keys"&&!commerceWorld.living_world_city_inventory?.assets?.some(a=>a.kind==="car")){
       const roster=[{id:sofia,name:"София",age:28}];
@@ -371,9 +380,10 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","business-close","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","career-memory","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","business-close","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","career-business","career-memory","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
       if(careerFixture&&next==="career-second"){careerId=storyId;careerClosed=false;careerMessages=[];location="homehall";}
+      if(careerFixture&&next==="career-business"){careerId=groupStory;careerClosed=false;careerMessages=[];location="homehall";}
       if(careerFixture&&next==="career-memory"){
         careerTime+=49*3600000;
         const args={worldId:world,roster:careerRoster,cityMs:careerTime,realMs:careerTime};
