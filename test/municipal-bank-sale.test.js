@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
+import {readCityText,sendCityText} from "../src/city-text-inbox.js";
 import {readCityNews} from "../src/city-news.js";
 import {advanceResidentSocialComments} from "../src/city-resident-comments.js";
 import {readPublicBusinessOwnership,replyFromEmployerMemory,readBusinessTeam} from "../src/living-world/city-business-staff.js";
 import {applyCommercePhoneAction,readCommercePhone} from "../src/living-world/commerce-phone.js";
-import {advanceMunicipalBank,creditMunicipalBankSale,formatMunicipalBankContext,initializeMunicipalBank,
+import {advanceMunicipalBank,creditMunicipalBankSale,formatMunicipalBankContext,formatSofiaMunicipalConcern,initializeMunicipalBank,
  projectCityElectionRole,readMunicipalBankBudget,readMunicipalBankNews,replyFromMunicipalMemory} from "../src/living-world/municipal-bank-sale.js";
 
 const DAY=86400000,H=3600000,epoch=Date.parse("2026-12-10T12:00Z");
@@ -76,6 +77,26 @@ test("press and challengers renew public pressure but old rumours fade without e
  assert.match(replyFromMunicipalMemory(q),/обсуждение стихло.*догадками/u);
  assert.match(replyFromMunicipalMemory({...q,world:announced()}),/банк пока не куплен/);
  assert.equal(replyFromMunicipalMemory({...q,actorId:npc.id}),null);
+});
+test("Sofia worries as Max's wife, writes once in private, and does not displace a pending turn",()=>{
+ const sold=buy(funded(announced())).world;
+ const after=epoch+2*H,people=[...roster,{id:citySofiaId,name:"София",age:28}];
+ const scope=world=>({...args(world,after),roster:people});
+ const before=advanceMunicipalBank(scope(announced()));
+ assert.equal(before.city_text_inbox,undefined);
+ const withNote=advanceMunicipalBank(scope(sold));
+ const thread=readCityText(scope(withNote)).threads[0];
+ assert.equal(thread.id,citySofiaId);
+ assert.match(thread.messages[0].text,/Меня тревожит.*Ты как/u);
+ assert.equal(advanceMunicipalBank(scope(withNote)),withNote);
+ assert.doesNotMatch(formatMunicipalBankContext(scope(withNote)),/меня задело/u);
+ assert.match(formatSofiaMunicipalConcern({...scope(withNote),actorId:citySofiaId}),/моего мужа/);
+ assert.equal(formatSofiaMunicipalConcern({...scope(withNote),actorId:npc.id}),"");
+ const pending=sendCityText({...scope(sold),payload:{recipient:citySofiaId,message:"У тебя есть минутка?",
+  nonce:"64a0c240-2860-48f4-96df-4fac04683832"},reply:false}).world;
+ const remembered=advanceMunicipalBank(scope(pending));
+ assert.equal(remembered.city_municipal_bank.wifeConcern.sharedAt,null);
+ assert.equal(readCityText(scope(remembered)).threads[0].messages.length,1);
 });
 test("next scheduled election can retain or replace the mayor; pause and sale timing are respected",()=>{
  let won=0,lost=0,worse=0;

@@ -1,4 +1,4 @@
-import {formatMunicipalBankContext,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
+import {formatMunicipalBankContext,formatSofiaMunicipalConcern,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
 import {formatOwnEmployerMemory,formatPublicBusinessOwnership,replyFromEmployerMemory,replyFromPublicBusinessOwnership} from "./living-world/city-business-staff.js";
 import {formatSofiaCareerMemory,replyFromSofiaCareerMemory} from "./living-world/sofia-career-memory.js";
 import {resolveStoryRecallQuery} from "./prior-story-recall.js";
@@ -54,6 +54,7 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  const employerMemory=formatOwnEmployerMemory(employerScope);
  const publicBusinesses=formatPublicBusinessOwnership(employerScope);
  const municipalNews=formatMunicipalBankContext(employerScope);
+ const wifeConcern=formatSofiaMunicipalConcern(employerScope);
  const careerReply=replyFromEmployerMemory(employerScope)??replyFromPublicBusinessOwnership(employerScope)??replyFromMunicipalMemory(employerScope)??replyFromSofiaCareerMemory(employerScope);
  const holidayScope={world,worldId,actorId:resident.id,realMs};
  const holidayMemory=[...readOwnHolidayEncore(holidayScope),...readOwnNewYearArrivalMemory(holidayScope),...readOwnNewYearToast(holidayScope)].map(e=>e.text);
@@ -63,7 +64,7 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  const kept=retry?recent.slice(0,-1):recent;
  const prior=kept.map(r=>({автор:r.mine?"Макс":resident.name,текст:tidy(r.text,550)}));
  return {point,careerReply,name:resident.name,sofia,foreign:roster.filter(x=>x.id!==resident.id).map(x=>x.name).filter(Boolean).concat("Макс"),
-  contextKey:JSON.stringify([recent.map(r=>[r.id,r.text]),point,appointmentMemory,holidayMemory,careerMemory,employerMemory,publicBusinesses,municipalNews]),priorReplies:recent.filter(r=>!r.mine).map(r=>r.text),
+  contextKey:JSON.stringify([recent.map(r=>[r.id,r.text]),point,appointmentMemory,holidayMemory,careerMemory,employerMemory,publicBusinesses,municipalNews,wifeConcern]),priorReplies:recent.filter(r=>!r.mine).map(r=>r.text),
   recallQuery:resolveStoryRecallQuery(payload.message,kept.filter(r=>r.mine).map(r=>r.text)),
   messages:[{role:"system",content:[
    "Ты пишешь одну новую реплику вымышленного совершеннолетнего персонажа в личный телефонный чат Максу. Ответь на конкретный смысл последнего сообщения и при необходимости подхвати одну деталь недавнего разговора.",
@@ -77,7 +78,7 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
    "Верни только JSON из одного поля text с текстом реплики. Никаких комментариев, Markdown или анализа.",
   ].join("\n")},
   {role:"user",content:JSON.stringify({персонаж:profileFields(resident,profile),...(storyEvidence?{моиПрошлыеИстории:storyEvidence}:{}),публичноеМестоПодтверждено:place??null,
-    недавняяПереписка:prior,исходыМоихВстреч:appointmentMemory,...(careerMemory?{памятьОМоейКарьере:careerMemory}:{}),...(employerMemory?{памятьОРаботодателе:employerMemory}:{}),...(publicBusinesses?{владельцыГорода:publicBusinesses}:{}),...(municipalNews?{новостиМэрии:municipalNews}:{}),мойПодтверждённыйНовогоднийВечер:holidayMemory,новоеСообщениеМакса:tidy(payload.message,1200)})}]};
+    недавняяПереписка:prior,исходыМоихВстреч:appointmentMemory,...(careerMemory?{памятьОМоейКарьере:careerMemory}:{}),...(employerMemory?{памятьОРаботодателе:employerMemory}:{}),...(publicBusinesses?{владельцыГорода:publicBusinesses}:{}),...(municipalNews?{новостиМэрии:municipalNews}:{}),...(wifeConcern?{мояЛичнаяРеакция:wifeConcern}:{}),мойПодтверждённыйНовогоднийВечер:holidayMemory,новоеСообщениеМакса:tidy(payload.message,1200)})}]};
 }
 
 export function readGeneratedCityText(completion,input){

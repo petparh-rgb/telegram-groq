@@ -1,3 +1,4 @@
+import {appendCityText,readCityText} from "../city-text-inbox.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {createHash} from "node:crypto";
 import {cityBusinessListing} from "./business-market-catalog.js";
@@ -93,25 +94,43 @@ export function readMunicipalBankBudget({world,worldId,cityMs}){
   forecast:result?null:prior,result:result?{winnerName:result.winnerName,incumbentRetained:result.incumbentRetained,incumbentPercent:result.incumbentPercent}:null,
   mood:s?moodAt(world,s,worldId,cityMs):null};
 }
+function sofiaConcernDue(world,s,worldId,cityMs){
+ const sale=confirmedSale(world,worldId,s,cityMs);
+ return sale&&cityMs-sale.at>=H&&cityMs-sale.at<=3*DAY&&
+   moodAt(world,s,worldId,cityMs).pressure>=10&&!time(s.wifeConcern?.sharedAt);
+}
+function advanceSofiaBankConcern({world,worldId,roster,cityMs,s}){
+ if(!sofiaConcernDue(world,s,worldId,cityMs)||!roster?.some(c=>c.id===citySofiaId&&adult(c)))return world;
+ const concern=s.wifeConcern??{noticedAt:cityMs,sharedAt:null};
+ const base=concern===s.wifeConcern?world:put(world,{...s,wifeConcern:concern});
+ const thread=readCityText({world:base,worldId,roster,cityMs});
+ const last=thread?.threads.find(t=>t.id===citySofiaId)?.messages.at(-1);
+ if(!thread||thread.pendingReplies?.[citySofiaId]||last&&cityMs-last.at<H/2)return base;
+ const post=appendCityText({world:base,worldId,roster,senderId:citySofiaId,recipientId:"max",
+  eventKey:"sofia-municipal-bank-concern",cityMs,
+  text:"Макс, я прочитала, что пишут. Меня тревожит, что всё это теперь про тебя, а не про решение мэра. Ты как? Если захочешь поговорить, я рядом."});
+ return post===base?base:put(post,{...s,wifeConcern:{...concern,sharedAt:cityMs}});
+}
 export function municipalBankDue({world,worldId,cityMs}){
  if(!world||!time(cityMs)||world.city_clock?.paused===true||world.city_clock?.manualPause===true)return false;
  const s=read(world,worldId);
- return s?!s.result&&cityMs>=s.electionAt:isMunicipalBank(world,worldId)&&!Object.hasOwn(world,municipalBankField);
+ return s?(!s.result&&cityMs>=s.electionAt)||Boolean(sofiaConcernDue(world,s,worldId,cityMs)):isMunicipalBank(world,worldId)&&!Object.hasOwn(world,municipalBankField);
 }
 export function advanceMunicipalBank({world,worldId,roster,cityMs}){
  if(!municipalBankDue({world,worldId,cityMs}))return world;
  if(!read(world,worldId)&&!["city-mayor","city-deputy-mayor"].every(key=>roster?.some(p=>role(p)===key&&adult(p))))return world;
- const boot=initializeMunicipalBank({world,worldId,roster,cityMs});
- const s=read(boot,worldId);
- if(!s||s.result||cityMs<s.electionAt||![s.incumbent,s.challenger].every(c=>roster?.some(p=>String(p.id)===c.id&&adult(p))))return boot;
- const basis=forecast(boot,s,worldId,s.electionAt);
+ const boot=initializeMunicipalBank({world,worldId,roster,cityMs}),opened=read(boot,worldId);
+ if(!opened)return boot;
+ const reacted=advanceSofiaBankConcern({world:boot,worldId,roster,cityMs,s:opened}),s=read(reacted,worldId);
+ if(s.result||cityMs<s.electionAt||![s.incumbent,s.challenger].every(c=>roster?.some(p=>String(p.id)===c.id&&adult(p))))return reacted;
+ const basis=forecast(reacted,s,worldId,s.electionAt);
  // Stable turnout uncertainty; replay of the same closing poll is idempotent.
  const raw=parseInt(createHash("sha256").update(worldId+":"+s.electionAt+":turnout").digest("hex").slice(0,8),16);
  const margin=basis.support+(raw%15)-7;
  const incumbentRetained=margin>=50;
  const winner=incumbentRetained?s.incumbent:s.challenger;
  const incumbentPercent=margin===50?50.1:margin;
- return put(boot,{...s,result:{at:s.electionAt,winnerId:winner.id,winnerName:winner.name,incumbentRetained,incumbentPercent}});
+ return put(reacted,{...s,result:{at:s.electionAt,winnerId:winner.id,winnerName:winner.name,incumbentRetained,incumbentPercent}});
 }
 export function projectCityElectionRole(person,municipal,cityMs){
  const r=municipal?.result;
@@ -169,6 +188,13 @@ export function formatMunicipalBankContext(scope){
   "Обвинения и предположения об особых связях не считай доказанными фактами.";
 }
 
+export function formatSofiaMunicipalConcern({world,worldId,actorId,cityMs}){
+ const s=read(world,worldId),c=s?.wifeConcern;
+ if(actorId!==citySofiaId||!time(c?.noticedAt)||c.noticedAt>cityMs)return "";
+ return "МОЯ ЛИЧНАЯ РЕАКЦИЯ: меня задело, что после покупки банка слухи вокруг решения мэра стали касаться моего мужа. "+
+  (time(c.sharedAt)&&c.sharedAt<=cityMs?"Я уже спросила Макса в личном сообщении, как он держится. ":"")+
+  "Переживаю за него, а не принимаю обвинения за факты. Как он себя чувствует, могу знать только из его ответа.";
+}
 export function isMunicipalMemoryQuestion(question){
  const q=String(question??"").toLowerCase().replace(/ё/g,"е");
  return /сер.{0,9}кардинал|(?:выбор|спор|слух|помнишь|что.{0,12}думаешь|расскажи|почему).{0,55}(?:банк|мэр|прода[жт]|миллиардер)|(?:банк|мэр).{0,40}(?:спор|выбор|прода[жт]|слух|кардинал)/iu.test(q)&&
@@ -186,5 +212,7 @@ export function replyFromMunicipalMemory({world,worldId,actorId,cityMs,question}
  const noise=m.pressure>0?"В городе это обсуждали: кто-то увидел в покупке политическое влияние.":
   "Тогда шумели о твоём влиянии. Сейчас обсуждение стихло, но я помню, как всё было.";
  return "Ты купил банк, и в бюджет города поступило "+sumFmt(sale.amount)+" кредитов. "+noise+
-   "Догадки о контроле над мэрией так и остались догадками.";
+   "Догадки о контроле над мэрией так и остались догадками."+
+   (time(s.wifeConcern?.noticedAt)&&s.wifeConcern.noticedAt<=cityMs?
+    (m.pressure>0?" Мне за тебя тревожно. Тебе сейчас как со всем этим?":" Я тогда за тебя переживала."): "");
 }

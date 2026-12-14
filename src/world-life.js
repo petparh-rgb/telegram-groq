@@ -1,4 +1,4 @@
-import {advanceMunicipalBank,formatMunicipalBankContext,municipalBankDue,municipalBankField} from "./living-world/municipal-bank-sale.js";
+import {advanceMunicipalBank,formatMunicipalBankContext,formatSofiaMunicipalConcern,municipalBankDue,municipalBankField} from "./living-world/municipal-bank-sale.js";
 import {advanceSofiaStaffing,businessStaffField,formatOwnEmployerMemory,formatPublicBusinessOwnership,sofiaStaffingDue} from "./living-world/city-business-staff.js";
 import {advanceSofiaCareerMemory,formatSofiaCareerMemory,sofiaCareerMemoryDue,sofiaCareerMemoryField} from "./living-world/sofia-career-memory.js";
 import {activateMaxBusinessCenter,businessSettlementDue,maxBusinessCenterDue} from "./living-world/city-business-ownership.js";
@@ -2114,14 +2114,16 @@ export function createWorldLifeSystem({
         sofiaFlirtContext=formatSofiaFeedReactions({world:cached.state,worldId:key,actorId,cityMs:replyCityMs,roster:await cached.textRoster});
       }
       const employerMemory=formatOwnEmployerMemory({world:cached.state,worldId:key,actorId,roster:neighborhoodRoster,cityMs:replyCityMs});
-      const civicBankContext=formatMunicipalBankContext({world:cached.state,worldId:key,cityMs:replyCityMs});
+      const bankScope={world:cached.state,worldId:key,actorId,cityMs:replyCityMs};
+      const civicBankContext=formatMunicipalBankContext(bankScope);
+      const wifeConcern=formatSofiaMunicipalConcern(bankScope);
       const publicBusinessMemory=formatPublicBusinessOwnership({world:cached.state,worldId:key,roster:neighborhoodRoster,cityMs:replyCityMs});
       const sofiaCareerMemory=formatSofiaCareerMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const sofiaInterviewMemory=formatSofiaInterviewMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const venueIncidentContext=formatCityVenueIncidentContext({
         world:cached.state,worldId:key,characterId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs
       });
-      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext && !sofiaInterviewMemory && !sofiaCareerMemory && !employerMemory && !publicBusinessMemory && !civicBankContext) return "";
+      if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext && !sofiaInterviewMemory && !sofiaCareerMemory && !employerMemory && !publicBusinessMemory && !civicBankContext && !wifeConcern) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
         financialContext,
@@ -2167,6 +2169,7 @@ export function createWorldLifeSystem({
         civicBankContext,
         publicBusinessMemory,
         employerMemory,
+        wifeConcern,
       ].filter(Boolean).join("\n");
     } catch (error) {
       logger.warn("Could not load background character life context", {
