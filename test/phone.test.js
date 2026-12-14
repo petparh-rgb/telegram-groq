@@ -5,6 +5,7 @@ import { buildConversationContinuityRules, buildFollowUpContinuityContext, build
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 import { confirmedSofiaPhoneReply, sofiaPhoneOpenings, spontaneousSofiaPhoneReply } from "../src/sofia-private-encounters.js";
 import { profanityDictionary } from "../src/profanity.js";
+import { limitProviderMessages } from "../src/story-context.js";
 
 function makeHarness({
   characters = [{ id: "char-1", name: "Алина", age: 24 }],
@@ -1353,6 +1354,29 @@ test("Sofia distinguishes an emotional outburst, an explicit request and a later
   assert.doesNotMatch(clean, /прямо попросил/);
   const renewed = buildPhoneRequestedSpeechStyleContext(turns("Без мата", "Можешь использовать нецензурные слова."), "София");
   assert.match(renewed, /прямо попросил/);
+});
+
+test("ordinary Sofia calls preserve her natural expletive without a special command", async () => {
+  const {phone,ctx,tables,requests} = makeHarness({
+    story:null,characters:[{id:"sofia",name:"София",age:27}],
+    providerReplies:["Привет, Макс!","Охуеть, как же ты меня рассмешил. Я даже слова забыла."],
+    verifyReply: text => text.replace(/^Охуеть, как/u,"Как"),
+  });
+  await phone.startCall(ctx,"sofia");
+  await phone.handleCallMessage(ctx,"У тебя даже будильник, наверное, просит ещё пять минут.");
+  const generation = requests.filter(r=>r.model==="qwen/qwen3.8-27b").at(-1).messages[0].content;
+  const compact = limitProviderMessages([{role:"system",content:generation}], 5000, {systemBudgetChars:2000});
+  assert.match(compact[0].content,/Не жди команды от Макса/);
+  assert.match(compact[0].content,/На спокойный вопрос.*отвечай обычно/);
+  assert.match(tables.call_messages.at(-1).content,/^Охуеть/);
+});
+
+test("Sofia's interjection guard does not undo factual corrections or explicit clean style",()=>{
+  const draft="Блядь, мы виделись вчера.";
+  const options={preserveSofiaInterjections:true};
+  assert.equal(choosePhoneReplyAfterVerification(draft,"Мы виделись на прошлой неделе.","София",undefined,options),"Мы виделись на прошлой неделе.");
+  assert.equal(choosePhoneReplyAfterVerification(draft,"Мы виделись вчера.","София"),"Мы виделись вчера.");
+  assert.equal(choosePhoneReplyAfterVerification(draft,"Мы виделись вчера.","Алина",undefined,options),"Мы виделись вчера.");
 });
 
 test("returning a missed City call uses its original caller and reason without Telegram output",async()=>{
