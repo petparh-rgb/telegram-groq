@@ -3671,7 +3671,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       for(const b of commerceList(s.businesses).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned))){
         const row=commerceRow(b.name,b.owned?(b.owned.transferred?(b.owned.recipientId?"Подарено: "+commerceContact(b.owned.recipientId):"Передано Софии"):"В собственности Макса"):b.available?commerceCredit(b.price):"Не продаётся");
         row.append(element("p",b.details,"muted"));
-        if(b.id==="bank"&&city?.seller)row.append(element("p","Собственник и продавец: "+city.seller+
+        if(b.id==="bank"&&city?.seller)row.append(element("p",(city.bankStage==="deficit"?"Собственник: ":"Собственник и продавец: ")+city.seller+
           (city.bailout&&city.recoveryCapital?". Для восстановления отдельно потребуется "+commerceCredit(city.recoveryCapital)+".":"."),"muted"));
         if(b.id==="bank"&&b.recovery){
           const q=b.recovery;
@@ -3731,7 +3731,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
           }
         }else if(b.storyBlock){
           row.append(element("p",commerceFailures[b.storyBlock]||"Продажа пока недоступна.","muted"));
-          if(b.storyBlock==="bank_talk_to_sofia")row.append(element("p","В разговоре наедине дома спроси: «София, как думаешь, стоит ли покупать банк?»","muted"));
+          if(b.storyBlock==="bank_talk_to_sofia")row.append(element("p","В разговоре наедине дома спроси: «София, как думаешь, стоит ли купить банк?»","muted"));
         }else if(b.available){
           row.append(element("p",b.id==="bank"?"Прибыль появится только после восстановления.":"Обычный день: около "+commerceCredit(b.dailyProfit)+" чистой прибыли","muted"),
             commerceButton("Купить",()=>quoteCommerce("buy_business",{listingId:b.id,price:b.price},
