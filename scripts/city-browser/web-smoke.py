@@ -80,6 +80,12 @@ def exercise(driver, engine, fixture):
     expect(sofia_card.locator("img.city-cutout")).to_have_js_property("naturalWidth", 848)
     expect(sofia_card.locator("img.city-cutout")).to_have_attribute("src",re.compile("^blob:"))
 
+    sofia_card.tap()
+    expect(web.locator("#profile-age")).to_have_text("23")
+    expect(web.locator("#profile-photo img")).to_have_attribute("src",re.compile(r"^/city-civic-art/sofia-studio-[a-f0-9]{20}\.webp$"))
+    expect(web.locator("#profile-photo img")).not_to_have_js_property("naturalWidth", 0)
+    web.locator("#profile-back").tap()
+
     for name,prefix in [("Алина","alina"),("Виктория","victoria")]:
         web.locator("#character-cards button").filter(has_text=name).tap()
         expect(web.locator("#profile-look option")).to_have_count(3)
