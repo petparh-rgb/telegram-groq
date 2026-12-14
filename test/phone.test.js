@@ -1336,7 +1336,23 @@ test("Sofia's warm phone tone takes priority over old requests for rough speech"
   const sofia=buildPhoneRequestedSpeechStyleContext(history,"София");
   assert.match(sofia,/без грубости, унижений, оскорблений и приказного тона/);
   assert.doesNotMatch(sofia,/полноценный русский мат/);
+  assert.match(sofia,/Макс прямо попросил крепкие слова/);
+  assert.match(sofia,/не направлен на Макса/);
   assert.match(buildPhoneRequestedSpeechStyleContext(history,"Алина"),/полноценный русский мат/);
+});
+
+test("Sofia distinguishes an emotional outburst, an explicit request and a later opt-out", () => {
+  const turns = (...lines) => lines.map(content => ({speaker_type:"user", content}));
+  const defaultTone = buildPhoneRequestedSpeechStyleContext(turns("Вот же блядь!"), "София");
+  assert.match(defaultTone, /не означает запрет мата/);
+  assert.doesNotMatch(defaultTone, /прямо попросил/);
+  const strong = buildPhoneRequestedSpeechStyleContext(turns("Говори матом", "Расскажи, как день?"), "София");
+  assert.match(strong, /прямо попросил/);
+  const clean = buildPhoneRequestedSpeechStyleContext(turns("Говори матом", "Теперь без мата", "А потом?"), "София");
+  assert.match(clean, /попросил говорить без мата/);
+  assert.doesNotMatch(clean, /прямо попросил/);
+  const renewed = buildPhoneRequestedSpeechStyleContext(turns("Без мата", "Можешь использовать нецензурные слова."), "София");
+  assert.match(renewed, /прямо попросил/);
 });
 
 test("returning a missed City call uses its original caller and reason without Telegram output",async()=>{

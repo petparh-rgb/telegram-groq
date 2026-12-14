@@ -53,8 +53,31 @@ export function getPhoneRequestedSpeechStyle(transcript = []) {
   return selected;
 }
 
+// Track requests about vocabulary separately from the attitude toward Max.
+function getSofiaPhoneRegister(transcript = []) {
+  let register = "contextual";
+  for (const turn of Array.isArray(transcript) ? transcript : []) {
+    if (turn?.speaker_type !== "user") continue;
+    const message = String(turn.content || "").toLocaleLowerCase("ru-RU");
+    if (/(?:без\s+мата|без\s+ругательств|не\s+матерись|не\s+ругайся|говори\s+нормально)/u.test(message)) {
+      register = "clean";
+    } else if (/(?:(?:говори|говорила|можешь|можно|давай|хочу|добавь|используй|использовала|не\s+стесняйся)[^.!?\n]{0,80}(?:(?<![а-яё])мат(?:ом|ами|а)?(?![а-яё])|нецензурн[а-яё]*\s+слов[а-яё]*|крепк[а-яё]*\s+слов[а-яё]*)|(?<![а-яё])матерись(?![а-яё])|побольше\s+мата)/u.test(message)) {
+      register = "strong";
+    }
+  }
+  return register;
+}
+
 export function buildPhoneRequestedSpeechStyleContext(transcript = [], characterName = "") {
-  if (isSofiaPhoneCharacter(characterName)) return SOFIA_WITH_MAX_TONE;
+  if (isSofiaPhoneCharacter(characterName)) {
+    const register = getSofiaPhoneRegister(transcript);
+    const vocabulary = register === "clean"
+      ? "ЛЕКСИКА ЭТОГО ЗВОНКА: Макс попросил говорить без мата. Соблюдай последнее пожелание о лексике, даже если общий профиль допускает её."
+      : register === "strong"
+        ? "ЛЕКСИКА ЭТОГО ЗВОНКА: Макс прямо попросил крепкие слова. Откликнись на просьбу в текущей реплике: употреби естественное крепкое выражение, если оно подходит её смыслу. Мат передаёт твою эмоцию и не направлен на Макса. Нежность, отсутствие оскорблений и право не соглашаться сохраняются. Не делай из каждого ответа ругань; последующая просьба говорить без мата отменяет эту настройку."
+        : "ЛЕКСИКА СОФИИ: нежный тон не означает запрет мата. В живой эмоциональной реплике уместное крепкое слово может выразить твоё удивление, досаду или восторг, а не грубость к Максу. Не вставляй его по шаблону и не считай одно крепкое слово Макса приказом.";
+    return SOFIA_WITH_MAX_TONE + "\n" + vocabulary;
+  }
   if (getPhoneRequestedSpeechStyle(transcript) !== "rough") return "";
   return [
     "ПРЯМАЯ ПРОСЬБА МАКСА О МАНЕРЕ РЕЧИ — ОБЯЗАТЕЛЬНОЕ ПРАВИЛО ЭТОГО ЗВОНКА:",
