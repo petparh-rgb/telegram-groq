@@ -1,6 +1,7 @@
 import {advanceSofiaConfidence,classifySofiaConfidence,formatSofiaConfidenceMemory,readSofiaCallConfidence,rememberSofiaConfidence,sofiaConfidenceDue} from "./living-world/sofia-confidences.js";
 import {advanceSofiaSpouseReaction,sofiaSpouseReactionDue} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,markSofiaPhoneUpdateHeard,pickSofiaHomeUpdate,readSofiaPhoneUpdate,selectSofiaPhoneUpdates,sofiaHomeUpdateEventKey} from "./living-world/sofia-phone-updates.js";
+import {bankConsultationLine,bankStoryVisibility,isBankConsultationQuestion,recordBankConsultation} from "./living-world/bank-story-rollout.js";
 import {isMunicipalMemoryQuestion,projectCityElectionRole,replyFromMunicipalMemory} from "./living-world/municipal-bank-sale.js";
 import {isBusinessCommerceAction} from "./living-world/commerce-phone.js";
 import {isEmployerQuestion,isPublicBusinessQuestion,readWorkerJobs,replyFromEmployerMemory,replyFromPublicBusinessOwnership} from "./living-world/city-business-staff.js";
@@ -4918,9 +4919,40 @@ async function handleSofiaCareerDialogue(ctx,story,turn,text,generationMode){
   const spoken=playerSpeechOnly(text);
   if(!ctx.miniStory||!story.world_id||story.characters?.length!==1||String(story.characters[0].id)!==citySofiaId)return false;
   const setup=careerDreamQuestion(spoken)||maxAgencyProposal(spoken);
-  if(!setup&&!sofiaCareerQuestion(spoken)&&!isMunicipalMemoryQuestion(spoken))return false;
+  const wantsBank=isBankConsultationQuestion(spoken)&&isAdult(story.characters[0]);
+  if(!setup&&!wantsBank&&!sofiaCareerQuestion(spoken)&&!isMunicipalMemoryQuestion(spoken))return false;
   const scope=String(story.world_id),storyId=String(story.id),turnId=String(turn.id);
   const home=setup&&await careerSceneRoom(ctx.chat.id,story,story.characters);
+  const bankRoom=wantsBank&&await readCityStoryLocation({db,worldId:scope,
+    chatId:String(story.chat_id||""),story,active:true});
+  if(bankRoom&&isSharedHomeLocation(bankRoom.id)){
+    const row=await readCityClockState(scope),realMs=Date.now();
+    const clock=readCityClock(row?.world_state?.city_clock);
+    if(clock&&!cityClockPending(row.world_state)){
+      const cityMs=cityTimeAt(clock,realMs).getTime();
+      const line=bankConsultationLine({world:row.world_state,worldId:scope,cityMs});
+      if(line){
+        await messagePersistence.setTurnResponders(turn.id,[citySofiaId],generationMode);
+        const known=await messagePersistence.getMiniTurnReplies(story.id,turn.id);
+        const reply=known.find(p=>String(p.character_id)===citySofiaId&&p.content===line)||
+          await saveMessage(story.id,citySofiaId,"assistant",line,{miniReplyToTurnId:turn.id});
+        if(!reply?.id)throw new Error("Sofia bank reply not saved");
+        if(!reply.delivered_at)await messagePersistence.markDelivered(reply.id);
+        if(bankStoryVisibility({world:row.world_state,worldId:scope,cityMs}).revealed)
+          await careerMutationLease(scope,async()=>{
+            const current=await readCityClockState(scope),now=Date.now();
+            const c=readCityClock(current?.world_state?.city_clock);
+            if(!c||cityClockPending(current.world_state))throw new Error("Bank consultation unavailable");
+            const next=recordBankConsultation({world:current.world_state,worldId:scope,
+              cityMs:cityTimeAt(c,now).getTime(),storyId,turnId,replyId:String(reply.id)});
+            if(!await saveCareerWorld(scope,current,next,now))throw new Error("Bank consultation write not confirmed");
+          });
+        ctx.onMiniRepliesSaved?.();
+        await messagePersistence.markProcessed(turn.id);
+        return true;
+      }
+    }
+  }
   const recall=world=>{
     const args={world,worldId:scope,actorId:citySofiaId,
       cityMs:cityTimeAt(readCityClock(world.city_clock),Date.now()).getTime(),question:spoken};
