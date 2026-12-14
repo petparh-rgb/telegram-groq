@@ -179,13 +179,11 @@ function baseCityRoutine(character, now = new Date()) {
   const registered = registeredRoutine(character, now);
   if (isNightParkResident(character)) return registered;
   if (registered) return registered;
-  // Sofia has a recurring second job. Do not replace her existing daytime
-  // schedule row or let a fallback visit move her out during her work shift.
-  if(String(character.id)===citySofiaId&&isSofiaSharedHomeResident(character)&&character.citySchedule?.schedule_location!=="stripclub"){
-    const night=now.getUTCHours()<6?(now.getUTCDay()+6)%7:now.getUTCDay();
-    if([4,5].includes(night)&&isStripClubOpen(now))
-      return {characterId:String(character.id),name:String(character.name),locationId:"stripclub",activity:"Рабочая смена танцовщицы",sofiaSupplementalShift:true};
-  }
+  const hourAtAgency=now.getUTCHours()+now.getUTCMinutes()/60;
+  if(String(character.id)===citySofiaId&&character.sofiaOwnsAgency&&
+     normalWorkdays.includes(now.getUTCDay())&&hourAtAgency>=13&&hourAtAgency<18)
+    return {characterId:String(character.id),name:String(character.name),locationId:"modelagency",
+      scheduledZoneId:"modelagencystudio",activity:"Работа в модельном агентстве"};
   const plan = Object.hasOwn(plans, name) ? plans[name] : null;
   if (!plan) return character.citySchedule ? personalOuting(character, now) : null;
   const day = now.getUTCDay();

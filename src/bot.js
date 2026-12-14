@@ -1,3 +1,5 @@
+import {careerHomeStory,readSofiaCareer,sofiaCareerField,prepareSofiaCareerDream,careerDreamQuestion,careerOfferLine,careerPhoneOffer,purchaseCareerListing,finalizeSofiaCareer,sofiaCareerProfession} from "./living-world/sofia-career.js";
+import {cityBusinessListing} from "./living-world/business-market-catalog.js";
 import {makeEncoreRetelling} from "./living-world/holiday-encore-retelling.js";
 import {replyToHolidayEncore,projectHolidayEncoreCalendar} from "./living-world/holiday-encore.js";
 import {createCityRuntime} from "./living-world/city-runtime.js";
@@ -4758,6 +4760,98 @@ async function completeStoryPostTurn(story, turn, text, replies, sceneState, pla
   await messagePersistence.markProcessed(turn.id);
 }
 
+const careerMutationLease=(worldId,task)=>sharedWorldChatLock("city:"+worldId,
+  ()=>withChatLock("world-state:"+worldId,task));
+
+async function saveCareerWorld(scope,row,next,realMs){
+  if(next===row.world_state)return true;
+  const previousAt=Date.parse(row.updated_at);
+  if(!Number.isFinite(previousAt))return false;
+  const saved=await db("bot_world_states",{world_id:"eq."+scope,updated_at:"eq."+row.updated_at},"PATCH",{
+    world_state:next,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
+  });
+  if(!Array.isArray(saved)||saved.length!==1)return false;
+  worldLife?.invalidateWorldContext?.(scope);
+  return true;
+}
+async function careerSceneRoom(chatId,story,cast){
+  if(story.title!=="Разговор дома — София"||cast?.length!==1||String(cast[0].id)!==citySofiaId)return null;
+  const room=await readCityStoryLocation({db,worldId:String(story.world_id),chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),story,active:true});
+  return careerHomeStory(story,cast,room)?room:null;
+}
+async function handleSofiaCareerDialogue(ctx,story,turn,text,generationMode){
+  if(!ctx.miniStory||!story.world_id||!careerDreamQuestion(playerSpeechOnly(text)))return false;
+  const scope=String(story.world_id),storyId=String(story.id),turnId=String(turn.id);
+  if(!await careerSceneRoom(ctx.chat.id,story,story.characters))return false;
+  const line=await careerMutationLease(scope,async()=>{
+    const row=await readCityClockState(scope);
+    if(!row?.world_state||cityClockPending(row.world_state))return null;
+    const plan=prepareSofiaCareerDream({world:row.world_state,worldId:scope,storyId,turnId,spoken:playerSpeechOnly(text)});
+    if(!plan)return null;
+    if(!await saveCareerWorld(scope,row,plan.world,Date.now()))throw new Error("Career offer write not confirmed");
+    return plan.line;
+  });
+  if(!line)return false;
+  await messagePersistence.setTurnResponders(turn.id,[citySofiaId],generationMode);
+  const known=await messagePersistence.getMiniTurnReplies(story.id,turn.id);
+  const reply=known.find(p=>String(p.character_id)===citySofiaId&&p.content===line)||
+    await saveMessage(story.id,citySofiaId,"assistant",line,{miniReplyToTurnId:turn.id});
+  if(!reply?.id)throw new Error("Career reply not saved");
+  if(!reply.delivered_at)await messagePersistence.markDelivered(reply.id);
+  ctx.onMiniRepliesSaved?.();
+  await messagePersistence.markProcessed(turn.id);
+  return true;
+}
+
+async function commitSofiaCareerPurchase(chatId,scope,story,payload){
+  const storyId=String(story.id);
+  const unavailable={ok:false,message:"Предложение уже недоступно. Обнови сцену."};
+  if(!await careerSceneRoom(chatId,story,story.characters)||await miniStoryBlockReason(chatId)||
+     await messagePersistence.getPendingMiniTurn(storyId))return unavailable;
+  return careerMutationLease(scope,async()=>{
+    const row=await readCityClockState(scope),world=row?.world_state;
+    if(!world||cityClockPending(world))return unavailable;
+    const offer=careerPhoneOffer({world,worldId:scope,storyId});
+    if(!offer||offer.listingId!==payload.listingId)return unavailable;
+    if(offer.paid)return {ok:true,storyId,message:"Уже оплачено. Передача Софии состоится после завершения сцены."};
+    if(offer.turnId!==payload.turnId)return unavailable;
+    const replies=await messagePersistence.getMiniTurnReplies(storyId,offer.turnId);
+    if(!replies.some(r=>String(r.character_id)===citySofiaId&&r.delivered_at&&r.content===careerOfferLine(offer.listingId)))return unavailable;
+    const roster=await loadScheduledCityResidents(scope,{operatorRead:true,careerWorld:world});
+    const realMs=Date.now(),cityMs=cityTimeAt(readCityClock(world.city_clock),realMs).getTime();
+    const result=purchaseCareerListing({world,worldId:scope,storyId,turnId:payload.turnId,listingId:payload.listingId,roster,realMs,cityMs});
+    if(!result.ok)return result.reason==="insufficient_funds"?{ok:false,message:"На игровом счёте Макса не хватает денег."}:unavailable;
+    if(!await saveCareerWorld(scope,row,result.world,realMs))return {ok:false,message:"Состояние города изменилось. Обнови сцену: оплата не подтверждена."};
+    return {ok:true,storyId,message:"Оплачено. София получит права после завершения сцены."};
+  });
+}
+async function finishSofiaCareerOwnership(story){
+  const scope=String(story?.world_id||""),storyId=String(story?.id||"");
+  if(!scope||story.title!=="Разговор дома — София")return false;
+  const initial=await readCityClockState(scope);
+  if(readSofiaCareer(initial?.world_state,scope).pending?.storyId!==storyId)return false;
+  return careerMutationLease(scope,async()=>{
+    const row=await readCityClockState(scope);
+    if(!row?.world_state)throw new Error("Career ownership state unavailable");
+    const realMs=Date.now(),cityMs=cityTimeAt(readCityClock(row.world_state.city_clock),realMs).getTime();
+    const next=finalizeSofiaCareer({world:row.world_state,worldId:scope,storyId,cityMs,realMs});
+    if(next===row.world_state)return false;
+    if(!await saveCareerWorld(scope,row,next,realMs))throw new Error("Career ownership write not confirmed");
+    return true;
+  });
+}
+function careerSceneReceiptLines(world,scope,storyId){
+  const s=readSofiaCareer(world,scope),p=[s.pending,s.agency,s.foundation].find(x=>x?.storyId===storyId);
+  if(!p)return [];
+  const listing=cityBusinessListing(p.listingId);
+  if(!listing||!Number.isSafeInteger(p.paidAt))return [];
+  const when=new Date(p.paidAt).toISOString();
+  return [{id:p.receiptId,role:"event",name:"Телефон Макса",createdAt:when,
+    text:listing.name+" · оплачено "+new Intl.NumberFormat("ru-RU").format(p.price)+" кредитов. "+(p.finishedAt?"Оформлено на Софию.":"Передача Софии после завершения сцены.")},
+    {id:p.receiptId+"-sofia",role:"assistant",name:"София",createdAt:when,
+      text:p.listingId==="model-agency"?"Макс… спасибо. Завтра первым делом хочу познакомиться с командой.":"Спасибо, Макс. Первым делом хочу помочь со школьными кружками."}];
+}
+
 async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   if (!story.characters?.length) {
     await ctx.reply("В этой истории нет персонажей.");
@@ -4799,6 +4893,12 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       telegramMessageId,
     });
     return;
+  }
+  if(await handleSofiaCareerDialogue(ctx,story,persistedUserMessage,text,generationMode))return true;
+  if(ctx.miniStory&&story.world_id&&story.characters.some(c=>String(c.id)===citySofiaId)){
+    const scope=String(story.world_id);
+    const career=readSofiaCareer((await readCityClockState(scope))?.world_state,scope);
+    if(career.agency)story.characters=story.characters.map(c=>sofiaCareerProfession(career,c));
   }
   if (ctx.miniResumeTurn) {
     const replies = await messagePersistence.getMiniTurnReplies(story.id, persistedUserMessage.id);
@@ -7007,6 +7107,8 @@ bot.command("hangup", async (ctx) => {
 async function archiveFinishedStory(storyToArchive) {
   let memorySaveIncomplete = false;
   let factArchiveReady = true;
+  // A paid shop order must become ownership even on idle/Telegram closure.
+  await finishSofiaCareerOwnership(storyToArchive);
   try {
     let processed;
     do {
@@ -8770,7 +8872,7 @@ const adminMaintenanceTimer = process.env.ADMIN_MAINTENANCE_ENABLED === "true"
 adminMaintenanceTimer?.unref();
 
 // City residents are explicitly scoped to the current world, never the global character library.
-async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
+async function loadScheduledCityResidents(worldId,{operatorRead=false,careerWorld}={}) {
   if (!worldId) return [];
   const rows = await db("city_world_residents", {
     world_id: "eq." + worldId,
@@ -8778,8 +8880,12 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false}={}) {
     limit: "101",
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.world_id !== worldId || !r.characters || String(r.characters.id) !== String(r.character_id))) throw new Error("Unconfirmed city resident roster");
+  const career=careerWorld ? readSofiaCareer(careerWorld,String(worldId)) :
+    rows.some(r=>String(r.character_id)===citySofiaId) ?
+      (await db("bot_world_states",{world_id:"eq."+String(worldId),select:"career:world_state->"+sofiaCareerField,limit:"1"}))?.[0]?.career : null;
   return rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity}) => {
-    const person={...characters,citySchedule:{profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity}};
+    const person=sofiaCareerProfession(career?.worldId===String(worldId)?career:null,
+      {...characters,citySchedule:{profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity}});
     return {...person,cityAddresses:cityResidentAddresses(String(worldId),person)};
   }).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
 }
@@ -9394,6 +9500,12 @@ async function runMiniStoryAction(chatId, action, payload) {
       const result=await resolveStoryInvitation(chatId,story,action,payload);
       return result.ok?{ok:true,storyId:payload.id,message:result.status==="declined"?"Приглашение отклонено.":"Персонаж добавлен в историю."}:{ok:false,message:invitationFailureMessage(result.code)};
     }
+    if(action==="purchase_career"){
+      if(String(activeId||"")!==payload.id||!ALLOWED_USERS.has(Number(chatId)))return {ok:false,message:"Активная история изменилась."};
+      const story=await loadStoryForChat(chatId,payload.id);
+      if(!story||String(story.world_id)!==String(worldId))return {ok:false,message:"История недоступна."};
+      return commitSofiaCareerPurchase(chatId,String(worldId),story,payload);
+    }
     if(action==="finish"){
       if(String(activeId||"")!==payload.id)return {ok:false,message:"Активная история изменилась. Обнови список."};
       const story=await loadStoryForChat(chatId,payload.id);
@@ -9597,14 +9709,19 @@ async function loadMiniStoryTranscript(chatId,id){
         }
       }
     }
-    const giftLines=names.has(citySofiaId)&&process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"
-      ? projectLiveGiftReactions((await readCityClockState(worldId))?.world_state,String(worldId),"story",id,citySofiaId)
+    const giftWorld=names.has(citySofiaId)&&(process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"||story.title==="Разговор дома — София")
+      ? (await readCityClockState(worldId))?.world_state : null;
+    const giftLines=process.env.LIVING_WORLD_COMMERCE_PHONE_ENABLED==="true"&&giftWorld
+      ? projectLiveGiftReactions(giftWorld,String(worldId),"story",id,citySofiaId)
           .map(r=>({...r,role:"assistant",name:names.get(citySofiaId)})) : [];
+    giftLines.push(...careerSceneReceiptLines(giftWorld,String(worldId),id));
+    const careerOffer=active&&!pendingTurn&&careerHomeStory(story,characters,stageLocation)
+      ? careerPhoneOffer({world:giftWorld,worldId:String(worldId),storyId:id}) : null;
     const postShower=active&&stageLocation?.id===showerRoom&&characters.length===1&&String(characters[0].id)===citySofiaId&&
       await readPostShowerSceneAvailability({db,worldId:String(worldId)});
     const bedroomMoment=active&&stageLocation?.id==="homebedroom"&&characters.length===2&&
       await readCityBedroomMoment({db,worldId:String(worldId),storyId:id,participantIds:characters.map(c=>String(c.id))});
-    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,postShower,bedroomMoment,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length+giftLines.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,
+    return {id,title:story.title,scene:story.scene,stageLocationId:stageLocation?.id??null,postShower,bedroomMoment,active,adultMode:story.adult_mode===true,processing,finalizing,hasOlder:messages.length+giftLines.length>60,lastId,pendingTurnId:pendingTurn?String(pendingTurn.id):null,blocked:Boolean(blockReason),blockReason,invitations,participation,careerOffer,
       participants:characters.map(c=>({characterId:String(c.id),name:c.name,portraitUrl:c.portrait_url})),
       messages:mergeGiftConversationLines(messages.slice(0,60).reverse().map(m=>participationEvents.has(String(m.id))?{role:"event",name:"Событие",text:participationEvents.get(String(m.id)),createdAt:m.created_at}:invitationEvents.has(String(m.id))?{role:"event",name:"Событие",text:invitationEvents.get(String(m.id))+" — новый участник истории.",createdAt:m.created_at}:({role:m.role,name:m.role==="user"?"Макс":names.get(String(m.character_id))||"Персонаж",text:m.content,createdAt:m.created_at})),giftLines)};
   };

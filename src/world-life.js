@@ -1,3 +1,4 @@
+import {advanceSofiaFoundation,foundationWorkDue} from "./living-world/sofia-career.js";
 import {CITY_RUNTIME_INTERVALS} from "./living-world/city-runtime.js";
 import {formatSofiaInterviewMemory} from "./living-world/sofia-interview-reaction.js";
 import {advanceMaxInterviewDesk,maxInterviewDeskDue} from "./living-world/max-interview-desk.js";
@@ -668,7 +669,8 @@ export function createWorldLifeSystem({
           const walletDue=economyOn&&runnable&&(state.living_world_city_economy==null||
             (state.living_world_wallet_arrival_cursor??0)!==(state.living_world_execution?.revision??0)||
             maxCapitalizationDue({world:operationalState,worldId:String(worldId),cityMs:window.cityEnd}));
-          const publicWorkDue=runnable&&(outingDue||securityDue||hotelWorkDue||hotelInitiativeDue||publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
+          const foundationDue=runnable&&foundationWorkDue({world:state,worldId:String(worldId),cityMs:window.cityEnd});
+          const publicWorkDue=runnable&&(foundationDue||outingDue||securityDue||hotelWorkDue||hotelInitiativeDue||publicAppointmentWorkDue(operationalState,String(worldId),window.cityEnd)||cityInterviewsWorkDue(operationalState,String(worldId),window.cityEnd));
           if(deferForGeneration&&(cityClockPending(state)||!freshIdleRoster&&!mayHaveVacation&&!giftDue&&!photoDue&&!favorDue&&!friendInboxDue&&!publicWorkDue&&!walletDue&&!operationalState.public_group_plans?.length&&!mayPlanSofiaBirthday(state,window.cityEnd)&&!(economyOn&&hasGiftSocialWork(state,realMs))))return false;
           const roster=await loadWorldCharacters(worldId);
           const origins=initializeResidentOrigins({worldId:String(worldId),world:freshIdleRoster&&!state.per_character
@@ -725,10 +727,11 @@ export function createWorldLifeSystem({
             characters:roster,cityMs:window.cityEnd,realMs,allowReoffer:!deferForGeneration});
           const afterFunding=economyOn?advanceProjectFunding({world:publicLifecycle,worldId:String(worldId),
             characters:roster,cityMs:window.cityEnd,realMs}):publicLifecycle;
-          const capitalizationPlayer=economyOn&&runnable&&maxCapitalizationDue({world:afterFunding,worldId:String(worldId),cityMs:window.cityEnd})
+          const afterFoundation=foundationDue?advanceSofiaFoundation({world:afterFunding,worldId:String(worldId),cityMs:window.cityEnd}):afterFunding;
+          const capitalizationPlayer=economyOn&&runnable&&maxCapitalizationDue({world:afterFoundation,worldId:String(worldId),cityMs:window.cityEnd})
             ?financeRoster(roster,String(worldId),afterFunding.living_world_finance_player_id)?.playerId:null;
-          const afterInterest=capitalizationPlayer?advanceMaxCapitalization({world:afterFunding,worldId:String(worldId),
-            playerId:capitalizationPlayer,cityMs:window.cityEnd,realMs}):afterFunding;
+          const afterInterest=capitalizationPlayer?advanceMaxCapitalization({world:afterFoundation,worldId:String(worldId),
+            playerId:capitalizationPlayer,cityMs:window.cityEnd,realMs}):afterFoundation;
           const afterWallets=economyOn&&runnable?advanceLiveMoney({world:afterInterest,worldId:String(worldId),roster,
             cityMs:window.cityEnd,realMs,advanceWallets:advanceResidentWallets}):afterInterest;
           const afterResidentInterviews=advanceCityInterviews({world:afterWallets,worldId:String(worldId),characters:roster,cityMs:window.cityEnd,realMs,allowProposals:!deferForGeneration});

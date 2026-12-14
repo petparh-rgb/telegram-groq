@@ -1,3 +1,6 @@
+import {careerPhoneOffer,prepareSofiaCareerDream,purchaseCareerListing,finalizeSofiaCareer,readSofiaCareer} from "../../src/living-world/sofia-career.js";
+import {enableMaxImba} from "../../src/living-world/city-economy.js";
+import {financeRoster} from "../../src/living-world/finance-player.js";
 import {projectSofiaCityStatus} from "../../src/sofia-city-status.js";
 import {buildCityMeeting} from "../../src/city-meetings.js";
 import {resolveCityStoryStage} from "../../src/city-story-stage.js";
@@ -37,6 +40,13 @@ const homeStory="82345678-1234-1234-1234-123456789abc";
 const groupStory="72345678-1234-1234-1234-123456789abc";
 const storyId="32345678-1234-1234-1234-123456789abc";
 const world="synthetic-world";
+const careerFixture=process.env.CITY_CAREER_FIXTURE==="1";
+const careerRoster=[{id:sofia,name:"София",age:28}];
+const careerBank=financeRoster(careerRoster,world);
+const careerStart=Date.parse("2026-12-10T12:00:00Z");
+let careerTime=careerStart;
+let careerWorld=careerFixture?{living_world_city_economy:enableMaxImba({...careerBank,worldId:world,realMs:careerTime,cityMs:careerTime,sequence:1}).state}:{};
+let careerId=homeStory,careerClosed=false,careerMessages=[];
 const loanIllustration=readFileSync(new URL("../../data/city-venues/cityhall.webp",import.meta.url));
 const commerceFixture=process.env.CITY_COMMERCE_FIXTURE==="1";
 const npcFixture=process.env.CITY_NPC_OPENING_FIXTURE==="1";
@@ -185,6 +195,20 @@ const miniOptions={
       return {ok:false};
     },
   }:{}),
+  ...(careerFixture?{storyAction:async(uid,action,payload)=>{
+    if(uid!==user||careerClosed||payload.id!==careerId)return {ok:false};
+    if(action==="purchase_career"){
+      const result=purchaseCareerListing({world:careerWorld,worldId:world,storyId:careerId,
+        turnId:payload.turnId,listingId:payload.listingId,roster:careerRoster,realMs:++careerTime,cityMs:careerTime});
+      careerWorld=result.world;
+      return {ok:result.ok,storyId:careerId,message:result.ok?"Оплачено. Передача Софии после завершения сцены.":result.reason};
+    }
+    if(action==="finish"){
+      careerWorld=finalizeSofiaCareer({world:careerWorld,worldId:world,storyId:careerId,realMs:++careerTime,cityMs:careerTime});
+      careerClosed=true;return {ok:true};
+    }
+    return {ok:false};
+  }}:{}),
   ...(socialFixture?{citySocialArt:async(id,scene,mature)=>id!==user?null:scene==="sofia-location-gym"
     ?readCitySocialArt(async()=>[],world,scene,mature):{bytes:loanIllustration,contentType:"image/webp"},citySocial:async(id,mature,action,news)=>{
     if(id!==user)return null;
@@ -263,8 +287,12 @@ const miniOptions={
     if((phase==="together"&&offerId!=="11")||phase==="reject_meet"||loc!==location||!getVisitors().some(p=>p.characterId===character&&p.presenceSource==="observed"))return {opened:false,message:"Собеседник уже не в этой комнате."};
     meetCount++;opened=true;return {opened:true,storyId,message:"Встреча открыта"};
   },
-  loadStories:async()=>["collect-order","home-keys"].includes(phase)?[{id:storyId,title:phase==="home-keys"?"Разговор дома — София":"Разговор с Софией",active:true}]:webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
-  loadStoryTranscript:async(_,id)=>phase==="room-hop"&&id===storyId&&homeInvite?{
+  loadStories:async()=>careerFixture?[{id:careerId,title:"Разговор дома — София",active:!careerClosed}]:["collect-order","home-keys"].includes(phase)?[{id:storyId,title:phase==="home-keys"?"Разговор дома — София":"Разговор с Софией",active:true}]:webFixture?[{id:groupStory,title:"Вечер без Софии",active:false},{id:homeStory,title:"Разговор дома — София",active:true}]:(opened?[{id:storyId,title:"Тестовая встреча",active:true}]:[]),
+  loadStoryTranscript:async(_,id)=>careerFixture?(id===careerId?{
+    id,title:"Разговор дома — София",scene:"Локация: Прихожая. Обычный разговор дома в одной комнате.",
+    stageLocationId:"homehall",active:!careerClosed,lastId:String(careerMessages.length+1),messages:careerMessages,
+    participants:[{characterId:sofia,name:"София"}],careerOffer:careerPhoneOffer({world:careerWorld,worldId:world,storyId:careerId}),
+  }:null):phase==="room-hop"&&id===storyId&&homeInvite?{
     id,...homeInvite,active:true,stageLocationId:resolveCityStoryStage(homeInvite)?.id,messages:[],
     participants:[{characterId:sofia,name:"София"}],
   }:["collect-order","home-keys"].includes(phase)&&id===storyId?{
@@ -281,6 +309,14 @@ const miniOptions={
       {characterId:newResidentId,name:"Тестовый житель"},{characterId:extra,name:"Алина"}],
   }:({id:storyId,title:"Тестовая встреча",active:true,messages:[],participants:[{characterId:anna,name:"Анна"}]}),
   storyMessage:async(uid,id,lastId,message,resumeId,outfitView,sceneOutfitView)=>{
+    if(careerFixture){
+      const turnId=String(careerMessages.length+2);
+      const offer=prepareSofiaCareerDream({world:careerWorld,worldId:world,storyId:id,turnId,spoken:message});
+      if(uid!==user||id!==careerId||careerClosed||!offer)return {ok:false};
+      careerWorld=offer.world;
+      careerMessages.push({role:"user",name:"Макс",text:message},{role:"assistant",name:"София",text:offer.line});
+      return {ok:true};
+    }
     if(webFixture&&phase==="bedroom_pair"&&id===homeStory) {
       const cue=detectBedroomMoment({role:"user",character_id:null,content:message});
       if(cue)testBedroomMoment=cue==="ended"?null:cue;
@@ -319,13 +355,15 @@ const handle=(request,response,path)=>{
   if(path==="/fixture-state"&&request.headers["x-fixture-token"]===token){
     if(request.method==="POST"){
       const next=request.headers["x-fixture-phase"];
-      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
+      if(!["initial","sponsor","missed-call","city-text","natural-text","quick-gift","collect-order","home-keys","room-hop","street-story","npc-one","npc-two","first","second","together","reject_meet","reject","club_closed","career-second","bedroom","bedroom_composed","bedroom_corrupt","bedroom_duo","bedroom_duo_seated","bedroom_pair","bedroom_trio","post-shower"].includes(next)){response.writeHead(400);response.end();return true;}
       phase=next;
+      if(careerFixture&&next==="career-second"){careerId=storyId;careerClosed=false;careerMessages=[];location="homehall";}
       if(next==="sponsor")commerceWorld={}; // Independent sponsorship trip after the live gift scenarios.
       if(["room-hop","home-keys"].includes(next)){location="homehall";opened=false;}
     }
     response.writeHead(200,{"content-type":"application/json"});
-    response.end(JSON.stringify({location,moves,meetCount,...(npcFixture?{npcActive,npcStories:[...npcStories.values()]}:{})}));return true;
+    response.end(JSON.stringify({location,moves,meetCount,...(careerFixture?{career:readSofiaCareer(careerWorld,world),
+      expenses:careerWorld.living_world_city_economy.accounts[0].spent}:{}),...(npcFixture?{npcActive,npcStories:[...npcStories.values()]}:{})}));return true;
   }
   return handler(request,response,path);
 };

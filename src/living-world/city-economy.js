@@ -1,3 +1,4 @@
+import {cityBusinessListing} from "./business-market-catalog.js";
 // Fictional currency only. The wallet ledger is authoritative; proposed
 // purchases are attempts, and an event alone does not establish payment.
 import {getCityRoutine} from "../city-routines.js";
@@ -49,6 +50,10 @@ export function readEconomyAccounts(previous,w,realMs){
    else if(t.kind==="capital"&&t.category==="owner_wealth"&&t.amount>0&&t.amount===a.ownerWealthGrant&&t.balanceAfter===MAX_OWNER_WEALTH&&t.eventKey==="worldlife:"+w+":max-owner-wealth:"+a.actorId&&ownerWealth===0){ownerWealth=t.amount;}
    else if(t.kind==="capital"&&t.category==="owner_ceiling"&&t.amount>0&&t.amount===a.ownerCeilingGrant&&t.balanceAfter===LIMIT&&t.eventKey==="worldlife:"+w+":max-owner-ceiling:"+a.actorId&&ceilingGrant===0){ceilingGrant=t.amount;}
    else if(t.kind==="purchase"&&Object.hasOwn(CITY_PRICE_LIST,t.category)&&t.amount===CITY_PRICE_LIST[t.category]&&venues[t.category].includes(t.locationId)&&(!isAssetService(t.category)||assetIdValid(t.assetId))){spent+=t.amount;}
+   else if(["business_purchase","foundation_endowment"].includes(t.kind)&&
+    t.category===t.listingId&&cityBusinessListing(t.listingId)?.kind===t.kind&&
+    t.amount===cityBusinessListing(t.listingId).price&&key(t.recipientId)&&
+    t.eventKey==="worldlife:"+w+":business:"+t.listingId){spent+=t.amount;}
    else if(t.kind==="project_grant"&&t.category==="project_grant"&&assetIdValid(t.grantId)&&t.amount>0&&t.eventKey==="worldlife:"+w+":player-project-grant:"+t.grantId){spent+=t.amount;}
    else if(t.kind==="purchase_cart"&&t.category==="cart"&&validCartReceipt(t)&&(!Object.hasOwn(t,"beneficiaryId")||key(t.beneficiaryId)&&t.beneficiaryId!==a.actorId&&/^[a-f0-9]{32}$/.test(t.requestId||""))){spent+=t.amount;}
    else if(t.kind==="taxi"&&t.category==="taxi_fare"&&assetIdValid(t.rideId)&&t.eventKey==="worldlife:"+w+":taxi:"+t.rideId&&Array.isArray(t.route)&&validTransportRoute(t.route,t.route[0],t.route.at(-1),t.cityAt)&&t.amount===taxiFare(t.route.length-1)){spent+=t.amount;}
@@ -268,6 +273,27 @@ export function debitTaxiFare({previous,characters,worldId,payerId,rideId,route,
  const receipt={id:txId(worldId,payerId,e),eventKey:e,kind:"taxi",category:"taxi_fare",rideId,route:[...route],amount,balanceAfter:a.balance-amount,realAt:realMs,cityAt:cityMs};
  a.balance-=amount;a.spent+=amount;a.lastRealAt=realMs;a.journal=[...a.journal,receipt].slice(-KEEP);
  return {ok:true,receipt,state:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}};
+}
+
+// A purchase is a debit to the business market, not a transfer into
+// the recipient’s pocket. The ownership ledger commits in the same snapshot.
+export function debitPlayerBusiness({previous,characters,worldId,playerId,listingId,recipientId,cityMs,realMs,sequence}={}){
+ const fail=reason=>({ok:false,reason,state:previous});
+ const listing=cityBusinessListing(listingId);
+ if(!listing||!key(recipientId)||!time(cityMs)||!Number.isSafeInteger(sequence)||
+    !characters?.some(c=>String(c.id)===recipientId&&adult(c)))return fail("invalid_request");
+ const wallet=readPlayerWallet({previous,characters,worldId,playerId,realMs});
+ if(wallet&&listing.price>wallet.balance)return fail("insufficient_funds");
+ const rows=readEconomyAccounts(previous,worldId,realMs),a=rows?.find(x=>x.actorId===playerId);
+ const e="worldlife:"+worldId+":business:"+listingId;
+ if(!a||!wallet||sequence!==wallet.nextSequence||a.lastRealAt!==null&&realMs<=a.lastRealAt||
+    a.journal.some(t=>t.eventKey===e))return fail("stale_request");
+ const amount=listing.price;
+ if(amount>a.balance||!money(a.spent+amount))return fail("insufficient_funds");
+ const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:listing.kind,category:listingId,listingId,recipientId,
+  amount,balanceAfter:a.balance-amount,realAt:realMs,cityAt:cityMs};
+ a.balance-=amount;a.spent+=amount;a.lastRealAt=realMs;a.playerSequence=sequence;a.journal=[...a.journal,receipt].slice(-KEEP);
+ return {ok:true,receipt,state:{version:1,worldId,accounts:rows}};
 }
 
 // Applies a confirmed, fixed-price project contribution to a reserved

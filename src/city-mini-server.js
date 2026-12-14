@@ -1,3 +1,4 @@
+import {cityBusinessListing} from "./living-world/business-market-catalog.js";
 import {cityHolidayClubAsset} from "./city-holiday-club-art.js";
 import {cityHolidayBanner,activeHolidayEvents} from "./city-holiday-season.js";
 import {cityNewYearParty} from "./night-club.js";
@@ -534,6 +535,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           lastId:validStoryCursor(story.lastId)?story.lastId:null,pendingTurnId:story.active&&typeof story.pendingTurnId==="string"&&/^\d{1,20}$/.test(story.pendingTurnId)?story.pendingTurnId:null,blocked:Boolean(story.blocked)||!validStoryCursor(story.lastId),blockReason:String(story.blockReason||"").slice(0,400),
           participants:(story.participants||[]).slice(0,100).map(p=>({...(meetingId.test(String(p.characterId||""))?{characterId:p.characterId}:{}),name:String(p.name||"Персонаж").slice(0,80),portraitUrl:safePortrait(p.portraitUrl),...cutoutFlag(p.characterId,p.portraitUrl)})),
           ...(participationEnabled()&&story.active&&!story.blocked&&!story.pendingTurnId&&participationCursor(story.lastId)?{participation:projectParticipationControls(story.participation)}:{}),
+          ...(story.active&&cityBusinessListing(story.careerOffer?.listingId)?{careerOffer:{
+            listingId:story.careerOffer.listingId,paid:story.careerOffer.paid===true,
+            ...(typeof story.careerOffer.turnId==="string"&&/^\d{1,20}$/.test(story.careerOffer.turnId)&&Object.fromEntries(["turnId","name","price","details"].map(k=>[k,story.careerOffer[k]]))),
+          }}:{}),
           invitations:story.active?(story.invitations||[]).slice(0,10).filter(p=>/^[a-f0-9]{16}$/.test(String(p.token||""))&&meetingId.test(String(p.characterId||""))).map(p=>({token:p.token,characterId:p.characterId,inviterName:String(p.inviterName||"Персонаж").slice(0,80)})):[],
           messages:(story.messages||[]).slice(-60).filter(m=>["user","assistant","event"].includes(m.role)).map(m=>({role:m.role,name:String(m.name||"Персонаж").slice(0,80),text:String(m.text||"").slice(0,20000),createdAt:m.createdAt}))});
       }).catch(()=>json(503,{error:"unavailable"}));return true;
@@ -551,6 +556,10 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           json(409,{ok:false,message:"Завершённая история доступна только для просмотра."});return;
         }
         if(action==="finish"&&typeof id==="string"&&meetingId.test(id))payload={id};
+        if(action==="purchase_career"&&typeof id==="string"&&meetingId.test(id)&&
+          typeof body?.turnId==="string"&&/^[1-9]\d{0,19}$/.test(body.turnId)&&typeof body.listingId==="string"&&cityBusinessListing(body.listingId))
+          payload={id,turnId:body.turnId,listingId:body.listingId};
+
         if(action==="resume_npc"&&typeof id==="string"&&meetingId.test(id)&&typeof locationId==="string"&&getCityLocation(locationId))payload={id,locationId};
         if(action==="set_adult_mode"&&typeof id==="string"&&meetingId.test(id)&&typeof adultMode==="boolean")payload={id,adultMode};
         if(action==="join_encounter"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId))payload={encounterId,...(acceptInvitation===true?{acceptInvitation:true}:{})};

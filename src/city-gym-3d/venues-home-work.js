@@ -2,13 +2,14 @@
 const THEMES = {
  home:[0x393136,0x846856,0xfaab6b,0x6a3645], office:[0x303341,0x444c5c,0x59d5db,0x264f68],
  mall:[0x343646,0x6b5d77,0xdb95bf,0x684d85], cityhall:[0x52473b,0xa38965,0xffd294,0x6b383d],
+ modelagency:[0x332f38,0x755762,0xffd5e0,0x664259],
  hotel:[0x43383b,0x806952,0xffd294,0x644940], bank:[0x273b3e,0x436969,0x76e1cc,0x2a7667],
 };
 const VENUES = {
  home:"townhouse",homehall:"hall",homeliving:"living",homekitchen:"kitchen",homebedroom:"bedroom",homebathroom:"bath",homebalcony:"balcony",
  hotel:"lobby",hotelroom:"bedroom",office:"quarter",officelobby:"lobby",officework:"desks",officemeeting:"conference",officebreak:"break",officerestroom:"wash",
  mall:"mallway",mallatrium:"atrium",mallshops:"shop",mallfood:"food",mallcinema:"cinema",mallparking:"garage",mallprivatelounge:"lounge",mallrestroom:"mallwash",
- cityhall:"civic",bank:"bank",
+ cityhall:"civic",bank:"bank",modelagency:"lobby",modelagencystudio:"fashionstudio",
 };
 const family = id=>Object.keys(THEMES).find(k=>id.startsWith(k));
 export const homeWorkVenueIds=Object.freeze(Object.keys(VENUES));
@@ -279,6 +280,16 @@ export function createHomeWorkVenue(T,loc){
      box(dark,x,.88,-4.64,.49,.032,.17);
    }
    books(-3.6,-6.3,2);books(3.6,-6.3,2);plant(0,-6,1.24);
+   break;
+ case "fashionstudio":
+   box(0xe4cdd5,0,1.58,-6.34,6.1,3.35,.20);
+   box(0xd2aaba,0,.13,-3.95,2.38,.26,4.7);
+   for(const x of [-3.44,3.44]){
+     pillar(x,-4.88,0x443746,2.65);
+     line(x,2.53,-4.62,.83,.44,.10);
+     round(x,-6.14,1.19);chair(x,-5.7,0xa46e83,2);
+   }
+   for(const x of [-2.4,0,2.4])lamp(x,-3.82,0xffe6ee,2.93);
    break;
  case "conference":
    table(0,-4.65,4.18,1.44,0x8e6959);
