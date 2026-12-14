@@ -72,6 +72,15 @@ function facts({world,worldId,cityMs}){
  }
  return events.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
 }
+const pendingCareerReply=(p,cityMs,topic)=>{
+ if(p?.ownerId!==citySofiaId||!time(p.cityAt)||p.cityAt>cityMs||!p.receiptId)return null;
+ if(p.listingId==="model-agency"&&topic!=="foundation")return p.ownedGift?
+   "Макс, ты подтвердил, что отдаёшь мне «Линию». После нашей сцены она перейдёт ко мне.":
+   "Макс, агентство уже оплачено. После нашей сцены «Линию» оформят на меня.";
+ if(p.listingId==="sofia-foundation"&&topic!=="agency")
+   return "Стартовый бюджет фонда уже выделен. Я смогу запустить «Открытые двери» после нашей сцены.";
+ return null;
+};
 export function formatSofiaCareerMemory({world,worldId,actorId,cityMs}){
  if(actorId!==citySofiaId)return "";
  const events=facts({world,worldId,cityMs}),career=readSofiaCareer(world,worldId);
@@ -86,7 +95,7 @@ export function formatSofiaCareerMemory({world,worldId,actorId,cityMs}){
  const m=read(world,worldId),sent=new Set(m.shared);
  const detail=events.filter(e=>!anchors.includes(e)).slice(-8).map(e=>e.text+(sent.has(e.id)?" Я уже поделилась этим с Максом в телефоне.":""));
  const dream=career.dream&&!career.agency?"Я делилась с Максом мечтой о собственном агентстве. Разговор сам по себе не подтверждает, что агентство куплено.":"";
- const rows=[dream,...anchors.map(e=>e.text),...roles,...detail].filter(Boolean);
+ const rows=[dream,pendingCareerReply(career.pending,cityMs),...anchors.map(e=>e.text),...roles,...detail].filter(Boolean);
  return rows.length?"МОЯ ПАМЯТЬ О КАРЬЕРЕ (личные подтверждённые факты, отдельно от планов):\n"+
   rows.map(x=>"- "+x).join("\n")+"\nОтвечай от первого лица. Если мы с Максом говорим о делах или о том, как прошёл день, я могу сама упомянуть одно свежее достижение, если ещё не рассказывала. Не додумывай сделки, показы, завершение проектов, чужие слова или реакцию Макса.":"";
 }
@@ -101,6 +110,8 @@ export function replyFromSofiaCareerMemory({world,worldId,actorId,cityMs,questio
  const intent=sofiaCareerQuestion(question);
  if(!intent)return null;
  const all=facts({world,worldId,cityMs}).filter(e=>e.topic===intent.topic),first=all.at(0),last=all.at(-1);
+ const pending=pendingCareerReply(readSofiaCareer(world,worldId).pending,cityMs,intent.topic);
+ if(!last&&pending)return pending;
  if(!last)return intent.topic==="foundation"
    ?"Фонд ещё не запущен. Благотворительностью я хочу заниматься, но пока не могу рассказать о проектах как о сделанных."
    :"Своего агентства у меня пока нет. Я всё ещё мечтаю о том, чтобы собрать команду и самой придумывать съёмки.";

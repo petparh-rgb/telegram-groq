@@ -30,6 +30,14 @@ test("ownership remains in Sofia's world-scoped memory even with no messages or 
  assert.match(recall({},"Как твоё агентство?"),/ещё мечтаю/);
  assert.deepEqual(readSofiaCareerReputation(at(original)),{recognition:0,respect:0});
 });
+test("payment and final ownership are separate facts in Sofia's recall",()=>{
+ const pending={city_sofia_career:{worldId,version:1,dream:{storyId,turnId:"9"},
+  pending:{ownerId:citySofiaId,listingId:"model-agency",cityAt:cityMs,receiptId:"stable"}}};
+ assert.match(recall(pending,"Как дела с агентством?"),/уже оплачено.*оформят/u);
+ assert.match(career(pending),/После нашей сцены/);
+ assert.equal(readSofiaCareerReputation(at(pending)).recognition,0);
+ assert.equal(advanceSofiaCareerMemory(at(pending)),pending);
+});
 test("studio achievements require Sofia's real current arrival, not a calendar entry or a replay",()=>{
  const confirmed=approach(original,cityMs);
  const missing={...confirmed,living_world_execution:{journal:[]}};
