@@ -71,7 +71,7 @@ export function retainEngagedResidentPosts({world,worldId,roster,realMs,cityMs,e
  const items=[...previous,...fresh].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).slice(-MAX_RETAINED_POSTS);
  return {...world,city_social_retained_posts:{version:1,worldId,items}};
 }
-export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,news=false,extraPublications=[],availableGiftScenes,includeDiscussionTopics=false}){
+export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,news=false,extraPublications=[],availableGiftScenes,includeDiscussionTopics=false,includeBackgroundEngagement=false}){
  const blank={posts:[],authors:[],creatorId:null,mature:false};
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||roster.length>100||!stamp(realMs)||!stamp(cityMs))return blank;
  const liked=new Set(likesOf(world)),mode=news?"news":mature===true?"mature":"public";
@@ -80,7 +80,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   const result=readResidentSocialComments(addCitySocialComments(posts,world,worldId,mode),{world,worldId,roster,mode,cityMs});
   if(includeDiscussionTopics)return result;
   return result.map(({discussionTopic,...post})=>{
-   const background=readBackgroundEngagement({...post,discussionTopic},{worldId,mode,cityMs});
+   const background=includeBackgroundEngagement?readBackgroundEngagement({...post,discussionTopic},{worldId,mode,cityMs}):null;
    return background?{...post,background}:post;
   });
  };
