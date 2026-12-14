@@ -159,3 +159,48 @@ test("context changes the same resident's reaction without inventing reports or 
  assert.equal(maxOpinionStance({trust:50},0,"silence"),"skeptical");
  assert.ok(maxOpinionLines("debate","skeptical").every(text=>!/(?:Максим (?:купил|виноват)|банк спасён)/u.test(text)));
 });
+
+test("project threads retain practical questions alongside gratitude and doubts about motives",()=>{
+ const supporter=character("Роман",51),skeptic=character("Елена",52),reader=character("Антон",53);
+ const post={id:"cc".repeat(16),at:cityMs-4*H,discussionTopic:"cityhall",
+   title:"Максим поддержал проект: Обновление читального зала",text:"Целевой взнос подтверждён. Работы ещё не начались."};
+ let world={};
+ const maxRelations=[
+   {character_id:supporter.id,trust:100,affection:100,tension:0},
+   {character_id:skeptic.id,trust:0,affection:0,tension:100},
+   {character_id:reader.id,trust:50,affection:0,tension:0},
+ ];
+ // Sequentially expose a supporter, a skeptic and a reader. A reader should
+ // be able to ask about the project without being made to praise the donor.
+ for(const [i,actor] of [supporter,skeptic,reader].entries()){
+   const value=advanceResidentSocialComments({...params,world,cityMs:cityMs+i*3*H,
+     roster:[supporter,skeptic,reader],skipActors:[supporter,skeptic,reader].filter(p=>p!==actor).map(p=>p.id),maxRelations,newsPosts:[post]});
+   assert.ok(value);
+   world={city_social_resident_comments:value};
+ }
+ const [positive,negative,practical]=world.city_social_resident_comments.items;
+ assert.equal(positive.maxOpinion,"supportive");
+ assert.match(positive.text,/свои деньги|деньги Максима/u);
+ assert.match(positive.text,/читального зала/u);
+ assert.equal(negative.maxOpinion,"skeptical");
+ assert.match(negative.text,/репутаци|своего интереса/u);
+ assert.match(negative.text,/читального зала|этому проекту/u);
+ assert.doesNotMatch(negative.text,/сговор|купил|виноват/u);
+ assert.equal(practical.maxOpinion,undefined);
+ assert.match(practical.text,/смету|работ/u);
+ assert.match(practical.text,/читального зала/u);
+});
+
+test("partial support, refusal and result do not pretend the same financial event happened",async()=>{
+ const {maxOpinionTopic,maxOpinionLines,maxProjectTopicLines}=await import("../src/city-max-post-opinions.js");
+ for(const [prefix,key,pattern] of [
+   ["Максим частично поддержал проект","partial",/остаток|оставшиеся работы/u],
+   ["Максим отклонил заявку","refusal",/не обязан|распоряжается сам/u],
+   ["Результат городского проекта","result",/результат есть|показали итог/iu],
+ ]){
+   const post={title:prefix+": Школьная мастерская",text:"Максим указан в публикации."};
+   assert.equal(maxOpinionTopic(post,"news"),key);
+   assert.ok(maxOpinionLines(key,"supportive",post).every(line=>pattern.test(line)));
+   assert.ok(maxProjectTopicLines(key,post).every(line=>line.includes("Школьная мастерская")));
+ }
+});
