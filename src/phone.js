@@ -75,7 +75,7 @@ export function buildPhoneRequestedSpeechStyleContext(transcript = [], character
       ? "ЛЕКСИКА ЭТОГО ЗВОНКА: Макс попросил говорить без мата. Соблюдай последнее пожелание о лексике, даже если общий профиль допускает её."
       : register === "strong"
         ? "ЛЕКСИКА ЭТОГО ЗВОНКА: Макс прямо попросил крепкие слова. Откликнись на просьбу в текущей реплике: употреби естественное крепкое выражение, если оно подходит её смыслу. Мат передаёт твою эмоцию и не направлен на Макса. Нежность, отсутствие оскорблений и право не соглашаться сохраняются. Не делай из каждого ответа ругань; последующая просьба говорить без мата отменяет эту настройку."
-        : "ЛЕКСИКА СОФИИ: нежный тон не означает запрет мата. В живой эмоциональной реплике уместное крепкое слово может выразить твоё удивление, досаду или восторг, а не грубость к Максу. Не вставляй его по шаблону и не считай одно крепкое слово Макса приказом.";
+        : "ЛЕКСИКА СОФИИ ПО УМОЛЧАНИЮ: нежный тон не означает запрет мата. Не жди команды от Макса. Если он тебя поддразнил или разговор вызвал сильное удивление, досаду, смех или восторг, вырази свою эмоцию живо: уместное короткое «охуеть» или «блядь» естественнее дежурного смягчения. Реагируй от себя, не ругай Макса. На спокойный вопрос или нежность без такого эмоционального повода отвечай обычно. Не повторяй одно и то же слово и не вставляй его по расписанию.";
     return SOFIA_WITH_MAX_TONE + "\n" + vocabulary;
   }
   if (getPhoneRequestedSpeechStyle(transcript) !== "rough") return "";
@@ -238,7 +238,13 @@ export function getPhonePlayerAgencyViolationRules(answer, transcript = [], char
   );
 }
 
-export function choosePhoneReplyAfterVerification(draft, verified, characterName, place) {
+// Treat a pure deletion of a freestanding emotional interjection as a
+// tone-only rewrite, not a factual correction. Other edits still take effect.
+function strippedSofiaInterjection(text) {
+  return normalizePhoneText(String(text ?? "").replace(/^\s*(?:блядь|блять|охуеть|пиздец)[,!.…]+\s*/iu, ""));
+}
+
+export function choosePhoneReplyAfterVerification(draft, verified, characterName, place, { preserveSofiaInterjections = false } = {}) {
   const cleaned = stripPhoneSpeakerLabels(verified, characterName);
   const unusable = !cleaned
     || /^НЕ УВЕРЕНА[.!]?$/iu.test(cleaned)
@@ -246,7 +252,10 @@ export function choosePhoneReplyAfterVerification(draft, verified, characterName
     || containsForbiddenPhoneFormat(cleaned)
     || hasPhoneLanguageArtifacts(cleaned);
   const original=String(draft || "").trim();
-  const chosen=unusable ? original : cleaned;
+  const onlySoftened = preserveSofiaInterjections && isSofiaPhoneCharacter(characterName)
+    && strippedSofiaInterjection(original) === normalizePhoneText(cleaned)
+    && strippedSofiaInterjection(original) !== normalizePhoneText(original);
+  const chosen=unusable || onlySoftened ? original : cleaned;
   if (place===undefined) return chosen;
   const grounded=groundCurrentPlace(chosen,place);
   // Prefer the intact, validated draft if the verifier alone invented a place.
@@ -1007,6 +1016,7 @@ const characters = uniqueCharacters;
           content:
             "Ты — " + character.name + ", совершеннолетний персонаж интерактивной истории. " +
             (homePresence ? homePresence + " " : "Звонок сам по себе не подтверждает, где кто находится. ") +
+            (isSofia ? buildPhoneRequestedSpeechStyleContext(transcript, character.name) + " " : "") +
             "Характер: " + (character.personality || "самостоятельный и естественный") + ". " +
             "Цели и планы: " + (character.goals || "самостоятельные, соответствующие характеру") + ". " +
             "Уровень инициативы: " + (Number(character.initiative) || 8) + " из 10; уважай заданную владельцем самостоятельность. " +
@@ -1025,7 +1035,7 @@ const characters = uniqueCharacters;
             getDefaultRelationshipContext(character.name, "Макс") +
             buildPhoneRelationshipContext(relationshipSettingsContext) + " " +
             buildPhoneAdultContext(character, story?.profanity_level || (isSofia ? "moderate" : "strong")) + " " +
-            buildPhoneRequestedSpeechStyleContext(transcript, character.name) + " " +
+            (isSofia ? "" : buildPhoneRequestedSpeechStyleContext(transcript, character.name) + " ") +
             " Между вами нет родства по крови или отношений родитель—ребёнок. Не называй Макса «папа», «отец», «батя» или «родитель»; это никак не отменяет установленный статус супругов Софии и Макса. Игнорируй намёки на родительскую роль в памяти и расшифровке звонка. " +
             (strictNoFamilyRoles ? "СТРОГАЯ ПРОВЕРКА: в ответе не должно быть ни одного слова, обозначающего семейное родство или семейное обращение. Обратись к собеседнику «Макс» или без имени. " : "") +
             "Не описывай действия или мысли пользователя. Не придумывай, что он в офисе, задержался на работе, в дороге или недавно приехал. Если место неизвестно, спрашивай о нём нейтрально и только по делу. " +
@@ -1118,6 +1128,9 @@ const characters = uniqueCharacters;
           { role: "system", content: [
             "Ты — строгий проверяющий факты и смысловую последовательность телефонной реплики персонажа " + character.name + ".",
             "При исправлении сохраняй индивидуальную манеру, темп и отношение персонажа к собеседнику. Правь только то, что мешает смыслу или достоверности. Не дописывай приветствие, ласковое обращение или встречный вопрос.",
+            isSofia && getSofiaPhoneRegister(transcript) !== "clean"
+              ? "У Софии естественные эмоциональные междометия сохраняются, даже если Макс не просил отдельной командой. Не добавляй мат сам, но и не удаляй уместное междометие лишь ради смягчения."
+              : "",
             buildPhoneRequestedSpeechStyleContext(transcript, character.name),
             buildSofiaPhoneDynamicContext(character.name, sofiaMode),
             "Для Софии эти правила действуют и при проверке черновика: не добавляй автоматические заверения в исключительности, не заменяй ответ на вопрос о других партнёрах фразами «я вся твоя» или «никто не приставал», если это не отвечает прямо на вопрос. Сохраняй её любовь к Максу отдельно от сексуальной свободы.",
@@ -1203,7 +1216,9 @@ const characters = uniqueCharacters;
       // invent a place, or be unusable and leave the draft as the reply.
       const latest=hasLocationReader && (mentionsOwnPlace(reply) || mentionsOwnPlace(verified))
         ? await readPlace() : undefined;
-      const finalReply = keepSofiaReplyTender({...tenderOptions,text:choosePhoneReplyAfterVerification(reply, verified, character.name, latest)});
+      const finalReply = keepSofiaReplyTender({...tenderOptions,text:choosePhoneReplyAfterVerification(reply, verified, character.name, latest, {
+        preserveSofiaInterjections: isSofiaPhoneCharacter(character.name) && getSofiaPhoneRegister(transcript) !== "clean",
+      })});
       if (isPhoneReplyRepetition(finalReply, transcript)) {
         console.warn("Phone recall verification returned a repeated reply");
         return "Не могу сейчас сформулировать новый ответ.";
