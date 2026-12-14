@@ -3337,7 +3337,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceCredit=value=>new Intl.NumberFormat("ru-RU").format(Number.isSafeInteger(value)?value:0)+" ₵";
   const commerceStock=id=>commerceList(commerceState?.catalog).find(x=>x.id===id);
   const commerceContact=id=>commerceList(commerceState?.contacts).find(x=>x.id===id)?.name||"Персонаж";
-  const isBusinessOp=action=>["buy_business","business_role","business_staff","bank_investment"].includes(action);
+  const isBusinessOp=action=>["buy_business","business_role","business_staff","bank_investment","bank_public_statement"].includes(action);
   const cityHomeForBusiness=id=>["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","hometoilet","homebalcony"].includes(id);
   const businessSceneAllowed=()=>Boolean(businessStoryId&&transcriptData?.id===businessStoryId&&transcriptData.active&&
     !transcriptData.blocked&&!transcriptData.pendingTurnId&&!storyBusy&&!transcriptSending&&cityHomeForBusiness(transcriptData.stage?.id));
@@ -3678,6 +3678,11 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         }else if(city.electorate&&!city.result)panel.append(commerceRow("Избиратели",new Intl.NumberFormat("ru-RU").format(city.electorate)));
         if(city.forecast)panel.append(commerceRow("Поддержка действующего мэра: "+city.forecast.support+"%","Это оценка, а не итог голосования."));
         if(city.mood)panel.append(commerceRow("Настроение города",city.mood.label));
+        if(city.publicResponse?.quote){
+          const q=city.publicResponse.quote;
+          panel.append(commerceButton("Сделать заявление о банке",()=>quoteCommerce("bank_public_statement",{kind:q.kind},
+            "Опубликовать от имени Максима в «Новостях Новоленда»? «"+q.text+"»"),businessDisabled));
+        }else if(city.publicResponse?.statement)panel.append(commerceRow("Заявление Максима","Опубликовано в новостях"));
       }
       panel.append(element("h3","Готовый бизнес"),element("p","Чистая прибыль поступает владельцу. Управляющий ведёт заведение, но не получает права на бизнес.","muted"));
       for(const b of commerceList(s.businesses).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned))){
