@@ -68,8 +68,9 @@ export function publishBankPublicResponse(scope){
  const next={...world,[field]:{...state(world,worldId),publicStatement:{at:cityMs,kind,text:response.quote.text}}};
  const queue=world.city_sofia_phone_updates;
  if(queue?.worldId===worldId&&Array.isArray(queue.items)){
-  const key="spouse:"+createHash("sha256").update(JSON.stringify([worldId,"bank-silence:"+response.silenceAt])).digest("hex").slice(0,24);
-  next.city_sofia_phone_updates={...queue,items:queue.items.filter(item=>item.key!==key||item.heardAt!==null)};
+  const keys=new Set(["bank-silence:","bank-silence-retry:"].map(prefix=>
+   "spouse:"+createHash("sha256").update(JSON.stringify([worldId,prefix+response.silenceAt])).digest("hex").slice(0,24)));
+  next.city_sofia_phone_updates={...queue,items:queue.items.filter(item=>!keys.has(item.key)||item.heardAt!==null)};
  }
  return next;
 }
