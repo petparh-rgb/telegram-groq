@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPhoneSystem, buildSofiaPhoneDynamicContext, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
+import { buildSofiaPhoneTurnRegister, keepSofiaPhoneEmotionalRegister, createPhoneSystem, buildSofiaPhoneDynamicContext, getPhoneRequestedSpeechStyle, buildPhoneRequestedSpeechStyleContext, buildPhoneAdultContext, extractPhoneWorldContext, buildPhoneRelationshipContext, containsForbiddenFamilyRole, containsForbiddenPhoneFormat, choosePhoneReplyAfterVerification, formatPhoneHistory, formatPhoneStoryJournal, buildPhoneReplyInstruction, isPhoneReplyRepetition, hasPhoneLanguageArtifacts } from "../src/phone.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext, buildStoryFollowUpContext } from "../src/conversation-continuity.js";
 import { buildRelationshipSettingsContext, getDefaultRelationshipContext } from "../src/relationship-defaults.js";
 import { confirmedSofiaPhoneReply, sofiaPhoneOpenings, spontaneousSofiaPhoneReply } from "../src/sofia-private-encounters.js";
@@ -1680,4 +1680,24 @@ test("City outgoing call explains a scene reply in progress without starting a c
   assert.equal(await phone.runMiniAction(ctx,"start","char-1",()=>"story_reply_pending",r=>reasons.push(r)),false);
   assert.deepEqual(reasons,["story_reply_pending"]);
   assert.equal(tables.calls.length,0);
+});
+
+test("City phone retains Sofia's emotional register on a strong cue, without forcing a routine expletive",async()=>{
+  const sofia={id:"a68131a1-65b5-4fcc-a948-6ac7bc136c70",name:"София",age:27};
+  const turn=(content)=>({speaker_type:"user",content});
+  const cue=turn("Не поверишь! У нас получилось!");
+  const reply="Блин, как я рада за нас!";
+  assert.match(buildSofiaPhoneTurnRegister(sofia,[cue]),/восторг/u);
+  assert.equal(keepSofiaPhoneEmotionalRegister(sofia,[cue],reply),"Блядь, как я рада за нас!");
+  for(const sample of [[],[turn("Как ты?")],[turn("Он сказал «не поверишь»")],[turn("Без мата"),cue],[cue,{speaker_type:"character",content:"Блядь, я рада!"}]]){
+    assert.equal(keepSofiaPhoneEmotionalRegister(sofia,sample,reply),reply);
+  }
+  assert.equal(keepSofiaPhoneEmotionalRegister(sofia,[cue],"Я рада за нас."),"Я рада за нас.");
+  assert.equal(keepSofiaPhoneEmotionalRegister({...sofia,id:"different"},[cue],reply),reply);
+  const h=makeHarness({story:null,characters:[sofia],providerReplies:["Привет!",reply]});
+  assert.equal(await h.phone.runMiniAction(h.ctx,"start",sofia.id),true);
+  const call=h.tables.calls[0];
+  assert.ok(await h.phone.runMiniMessage(h.ctx,call.id,cue.content,h.tables.call_messages.at(-1).id));
+  assert.equal(h.tables.call_messages.at(-1).content,"Блядь, как я рада за нас!");
+  assert.ok(h.requests.some(request=>request.messages.at(-1).content.includes("тепло относится к Максу")));
 });

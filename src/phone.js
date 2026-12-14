@@ -14,7 +14,7 @@ import { InlineKeyboard } from "grammy";
 import { createPhoneHoldManager, isPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
 import { getDefaultRelationshipContext } from "./relationship-defaults.js";
 import { getSofiaPortraitForMode } from "./image-generator.js";
-import { buildProfanityContext } from "./profanity.js";
+import { buildProfanityContext, hasSofiaStrongVoice } from "./profanity.js";
 import { buildConversationContinuityRules, buildFollowUpContinuityContext } from "./conversation-continuity.js";
 import { buildPhoneContinuityContext, buildPhoneContinuitySummaryMessages, PHONE_CONTINUITY_SUMMARY_BATCH_SIZE, confirmPhoneContinuityWrite, confirmPhoneHandoffWrite, confirmPhonePendingWrite, usablePhoneContinuitySummary } from "./phone-continuity.js";
 import { getPlayerAgencyViolationRules } from "./story-output-guard.js";
@@ -66,6 +66,35 @@ function getSofiaPhoneRegister(transcript = []) {
     }
   }
   return register;
+}
+
+const sofiaPhoneStrongCue=/(?:^|[^а-яё])(?:я (?:прям )?в шоке|не поверишь|прикинь|вот это (?:да|новость|поворот)|до слёз|меня (?:это )?так рассмешило|офигеть|охренеть|охуеть|пиздец|блядь)(?=$|[^а-яё])/iu;
+
+function hasSofiaPhoneEmotionalCue(transcript){
+  const turn=[...(Array.isArray(transcript)?transcript:[])].reverse().find(item=>item?.speaker_type==="user");
+  const latest=String(turn?.content||"").replace(/«[^»]*»|"[^"]*"|“[^”]*”/gu,"");
+  return sofiaPhoneStrongCue.test(latest);
+}
+
+// Resolve the register on this turn, not from stale memories or a reused reply.
+export function buildSofiaPhoneTurnRegister(character,transcript){
+  if(!hasSofiaStrongVoice(character))return "";
+  const register=getSofiaPhoneRegister(transcript);
+  if(register==="clean")return "В этой реплике соблюдай последнее пожелание Макса: без мата.";
+  if(register==="strong"||hasSofiaPhoneEmotionalCue(transcript)){
+    return "Это не запрет крепких слов: тепло относится к Максу, а крепкое междометие может относиться к эмоции. Если отвечаешь сильным удивлением, азартом, восторгом или досадой, вырази их одним естественным крепким междометием вместо смягчённого «блин». Не добавляй мат в спокойный ответ, фактическое уточнение или оскорбление.";
+  }
+  return "";
+}
+
+export function keepSofiaPhoneEmotionalRegister(character,transcript,reply){
+  if(!hasSofiaStrongVoice(character)||getSofiaPhoneRegister(transcript)==="clean")return reply;
+  if(getSofiaPhoneRegister(transcript)!=="strong"&&!hasSofiaPhoneEmotionalCue(transcript))return reply;
+  const text=String(reply||""); // Only adjust a standalone interjection already chosen by Sofia.
+  if(!/^(?:блин|ч[её]рт)[,!]/iu.test(text)||/(?:блядь|охуеть|пиздец)/iu.test(text))return reply;
+  const earlier=(transcript??[]).filter(turn=>turn?.speaker_type==="character").slice(-2);
+  if(earlier.some(turn=>/^блядь[,!]/iu.test(String(turn.content||""))))return reply;
+  return text.replace(/^(?:блин|ч[её]рт)(?=[,!])/iu,"Блядь");
 }
 
 export function buildPhoneRequestedSpeechStyleContext(transcript = [], characterName = "") {
@@ -1059,7 +1088,7 @@ const characters = uniqueCharacters;
         ...(focusedRetry ? [] : history),
         {
           role: "user",
-          content: [storyEvidence,buildPhoneReplyInstruction(transcript, character.name)].filter(Boolean).join("\n\n"),
+          content: [storyEvidence,buildPhoneReplyInstruction(transcript, character.name),buildSofiaPhoneTurnRegister(character,transcript)].filter(Boolean).join("\n\n"),
         },
       ],
       temperature: 0.45,
@@ -1233,7 +1262,8 @@ const characters = uniqueCharacters;
       if (finalReply === reply) {
         console.warn("Phone recall verifier returned invalid dialogue formatting; preserving the already validated character reply");
       }
-      return finalReply;
+      const expressive=keepSofiaPhoneEmotionalRegister(character,transcript,finalReply);
+      return isPhoneReplyRepetition(expressive,transcript)?finalReply:expressive;
     } catch {
       console.warn("Phone AI reply failed");
       if(isSofiaPhoneCharacter(character?.name))return getPhoneStyleFallback(transcript,character.name);
