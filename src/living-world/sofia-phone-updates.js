@@ -5,7 +5,7 @@ export const cityPhoneCallsOnly=true;
 export const sofiaPhoneUpdateField="city_sofia_phone_updates";
 const H=3600000,MAX=24;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
-const source=/^(?:career:[a-z0-9_-]{1,60}|municipal:bank-concern)$/u;
+const source=/^(?:career:[a-z0-9_-]{1,60}|municipal:bank-concern|spouse:[a-f0-9]{24}|interview:[a-f0-9]{32})$/u;
 const time=n=>Number.isSafeInteger(n)&&n>=0;
 const message=s=>typeof s==="string"&&s.length>0&&s.length<=360&&!/[\x00-\x1f\x7f]/u.test(s);
 function list(world,worldId){
@@ -28,7 +28,7 @@ export function selectSofiaPhoneUpdates({world,worldId,cityMs,actorId=citySofiaI
    world?.per_character?.[citySofiaId]?.living_world_vacation_id)return [];
  return list(world,worldId).filter(x=>source.test(x.key)&&x.id===callId(worldId,x.key)&&x.heardAt===null&&
   time(x.at)&&time(x.expires)&&x.at<=cityMs&&cityMs<=x.expires&&message(x.text))
-  .sort((a,b)=>Number(b.key.startsWith("municipal:"))-Number(a.key.startsWith("municipal:"))||b.at-a.at)
+  .sort((a,b)=>Number(b.key.startsWith("municipal:"))-Number(a.key.startsWith("municipal:"))||b.at-a.at||a.id.localeCompare(b.id))
   .slice(0,4).map(x=>({id:x.id,context:"[sofia_city_update:"+x.id+"]\n"+x.text}));
 }
 export function readSofiaPhoneUpdate(context,actorId){
@@ -62,5 +62,10 @@ export function markSofiaPhoneUpdateHeard({world,worldId,cityMs,actorId,context,
   city_sofia_career_memory:{...career,shared:[...new Set([...career.shared,found.key.slice(7)])].slice(-32)}};
  if(found.key==="municipal:bank-concern"&&bank?.worldId===worldId&&bank.wifeConcern)next={...next,
   city_municipal_bank:{...bank,wifeConcern:{...bank.wifeConcern,heardAt:cityMs,heardChannel:channel}}};
+ const spouse=next.city_sofia_spouse_reactions,interviews=next.city_sofia_interview_reactions;
+ if(found.key.startsWith("spouse:")&&spouse?.worldId===worldId&&Array.isArray(spouse.items))next={...next,
+  city_sofia_spouse_reactions:{...spouse,items:spouse.items.map(r=>r.id===found.key.slice(7)?{...r,sharedAt:cityMs,channel}:r)}};
+ if(found.key.startsWith("interview:")&&interviews?.worldId===worldId&&Array.isArray(interviews.items))next={...next,
+  city_sofia_interview_reactions:{...interviews,items:interviews.items.map(r=>r.source===found.key.slice(10)?{...r,sharedAt:cityMs,channel}:r)}};
  return next;
 }

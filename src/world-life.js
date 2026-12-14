@@ -1,3 +1,4 @@
+import {formatSofiaSpouseReactionMemory} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,sofiaPhoneUpdateField} from "./living-world/sofia-phone-updates.js";
 import {advanceMunicipalBank,formatMunicipalBankContext,formatSofiaMunicipalConcern,municipalBankDue,municipalBankField} from "./living-world/municipal-bank-sale.js";
 import {advanceSofiaStaffing,businessStaffField,formatOwnEmployerMemory,formatPublicBusinessOwnership,sofiaStaffingDue} from "./living-world/city-business-staff.js";
@@ -2117,7 +2118,7 @@ export function createWorldLifeSystem({
       const employerMemory=formatOwnEmployerMemory({world:cached.state,worldId:key,actorId,roster:neighborhoodRoster,cityMs:replyCityMs});
       const bankScope={world:cached.state,worldId:key,actorId,cityMs:replyCityMs};
       const civicBankContext=formatMunicipalBankContext(bankScope);
-      const wifeConcern=formatSofiaMunicipalConcern(bankScope);
+      const wifeConcern=[formatSofiaMunicipalConcern(bankScope),formatSofiaSpouseReactionMemory(bankScope)].filter(Boolean).join("\n");
       const publicBusinessMemory=formatPublicBusinessOwnership({world:cached.state,worldId:key,roster:neighborhoodRoster,cityMs:replyCityMs});
       const sofiaCareerMemory=formatSofiaCareerMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const sofiaInterviewMemory=formatSofiaInterviewMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
