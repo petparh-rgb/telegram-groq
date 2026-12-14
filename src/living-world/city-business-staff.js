@@ -334,7 +334,13 @@ const aliases=[["business-center",/бизнес[ -]?центр/u],["model-agency
  ["nightclub",/ночн.{0,12}клуб/u],["stripclub",/стрип|сценическ.{0,10}шоу/u],
  ["foodcourt",/фуд[ -]?корт/u],["cinema",/кинотеатр/u],["mall",/торгов.{0,10}центр|тц/u],
  ["shops",/магазин/u],["hotel",/гостиниц|отел/u],["bar",/\bбар|баром|бару/u],["restaurant",/ресторан/u],["cafe",/кафе/u]];
-const isBankManagementQuestion=q=>/банк/u.test(q)&&/управля(?:ет|ющ|ю|ешь)|руковод(?:ит|ишь|ств)/u.test(q);
+// A title mentioned in dialogue is not a request for a registry lookup.
+const isBankManagementQuestion=q=>{
+ const direct=q.trim().replace(/ё/g,"е").replace(/\s+/gu," ")
+  .replace(/^(?:(?:скажи|подскажи)(?:, пожалуйста)?[, :]\s*|а\s+)/u,"")
+  .replace(/[?!. ]+$/u,"");
+ return /^(?:кто (?:(?:теперь|сейчас) )?(?:(?:управляет|руководит) (?:городским )?банком|(?:управляющий|управляющая) (?:городским )?банком)|кто у (?:городского )?банка (?:сейчас )?управляющий|ты (?:(?:теперь|сейчас|все еще|по-прежнему|правда) )?(?:(?:управляешь|руководишь) (?:городским )?банком|управляющая (?:городским )?банком)|(?:управляющая (?:городским )?банком|(?:городским )?банком (?:управляешь|руководишь)) —?\s*ты|(?:софия|она) (?:(?:теперь|сейчас) )?(?:управляет (?:городским )?банком|управляющая (?:городским )?банком))$/u.test(direct);
+};
 export function isPublicBusinessQuestion(text){
  const q=String(text??"").toLowerCase();
  return (/владел|владеет|принадлежит|в собственности|хозяин|хозяйк/u.test(q)||isBankManagementQuestion(q))&&!/(?:^|\s)если\s/u.test(q);
@@ -347,7 +353,7 @@ export function replyFromPublicBusinessOwnership(scope){
   if(!job)return null;
   const owner=readPublicBusinessOwnership(scope).find(x=>x.id==="bank")?.owner;
   const own=scope.actorId===citySofiaId;
-  return (own?"Да, я управляющая городским банком.":"Городским банком управляет София.")+(owner==="Макс"?" Макс остаётся собственником.":"");
+  return (own?"Да, я управляющая городским банком.":"Городским банком управляет София.")+(owner==="Макс"?(own?" А владелец — ты.":" Макс остаётся собственником."):"");
  }
  const listingId=aliases.find(([,rx])=>rx.test(q))?.[0]??(/(?:^|\s)зал(?:а|ом|е)?(?:[\s?.!,]|$)/u.test(q)?"gym":
     /(?:^|\s)бар(?:а|ом|е)?(?:[\s?.!,]|$)/u.test(q)?"bar":null);
