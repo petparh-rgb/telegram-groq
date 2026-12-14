@@ -1,3 +1,4 @@
+import {readResidentBusinesses} from "./living-world/city-business-ownership.js";
 import {careerHomeStory,readSofiaCareer,sofiaCareerField,prepareSofiaCareerDream,careerDreamQuestion,maxAgencyProposal,sofiaAgencyDreamLine,careerOfferLine,careerPhoneOffer,purchaseCareerListing,finalizeSofiaCareer,sofiaCareerProfession} from "./living-world/sofia-career.js";
 import {cityBusinessListing} from "./living-world/business-market-catalog.js";
 import {makeEncoreRetelling} from "./living-world/holiday-encore-retelling.js";
@@ -8885,13 +8886,17 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false,careerWorl
     limit: "101",
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.world_id !== worldId || !r.characters || String(r.characters.id) !== String(r.character_id))) throw new Error("Unconfirmed city resident roster");
-  const career=careerWorld ? readSofiaCareer(careerWorld,String(worldId)) :
-    rows.some(r=>String(r.character_id)===citySofiaId) ?
-      (await db("bot_world_states",{world_id:"eq."+String(worldId),select:"career:world_state->"+sofiaCareerField,limit:"1"}))?.[0]?.career : null;
+  const context=careerWorld?{career:readSofiaCareer(careerWorld,String(worldId)),business:careerWorld.city_owned_businesses}:
+    (await db("bot_world_states",{world_id:"eq."+String(worldId),
+      select:"career:world_state->"+sofiaCareerField+",business:world_state->city_owned_businesses",limit:"1"}))?.[0]??{};
+  const career=context.career;
   return rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity}) => {
     const person=sofiaCareerProfession(career?.worldId===String(worldId)?career:null,
       {...characters,citySchedule:{profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity}});
-    return {...person,cityAddresses:cityResidentAddresses(String(worldId),person)};
+    const cityBusinesses=readResidentBusinesses(context.business,String(worldId),String(person.id));
+    return {...person,cityAddresses:cityResidentAddresses(String(worldId),person),
+      ...(cityBusinesses.length?{cityBusinesses,profession:[person.profession,...cityBusinesses.map(b=>
+        (b.role==="owner"?"Владелец: ":"Управляющий: ")+b.name)].filter(Boolean).join(" · ")}:{})};
   }).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
 }
 

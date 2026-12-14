@@ -187,6 +187,23 @@ def exercise(p, engine, fixture):
     page.locator("#city-wallet-open").tap()
     expect(page.locator("#commerce-content")).to_contain_text("Прибыль бизнеса")
     expect(page.locator(".commerce-row").filter(has_text="Прибыль бизнеса")).to_contain_text("+")
+    page.locator("#commerce-nav").get_by_role("button", name="Бизнес", exact=True).tap()
+    cafe.get_by_label("Житель для Кафе").select_option(label="София")
+    cafe.get_by_role("button", name="Назначить управляющим", exact=True).tap()
+    expect(page.locator("#commerce-confirm")).to_contain_text("Бизнес и прибыль остаются у Макса")
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.post_data_json["action"]=="business_role") as response:
+        page.get_by_role("button", name="Подтвердить", exact=True).tap()
+    assert response.value.ok,response.value.text()
+    expect(cafe).to_contain_text("Управляющий: София")
+    expect(cafe).to_contain_text("В собственности Макса")
+    cafe.get_by_label("Житель для Кафе").select_option(label="София")
+    cafe.get_by_role("button", name="Подарить бизнес", exact=True).tap()
+    expect(page.locator("#commerce-confirm")).to_contain_text("будущую прибыль")
+    with page.expect_response(lambda r:r.url.endswith("/city-commerce-action") and r.request.post_data_json["action"]=="business_role") as response:
+        page.get_by_role("button", name="Подтвердить", exact=True).tap()
+    assert response.value.ok,response.value.text()
+    expect(cafe).to_contain_text("Подарено: София")
+    expect(cafe.get_by_role("button", name="Сменить управляющего", exact=True)).to_have_count(0)
     assert page.request.post(origin+"/fixture-state",headers={"X-Fixture-Token":fixture["token"],"X-Fixture-Phase":"missed-call"}).ok
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#hero-position")).to_contain_text("Прихожая")

@@ -410,21 +410,26 @@ export function advanceMaxCapitalization({world,worldId,playerId,cityMs,realMs})
  return {...world,living_world_city_economy:{...previous,accounts}};
 }
 
-export function advancePlayerBusinessIncome({world,worldId,playerId,cityMs,realMs}){
+export function advancePlayerBusinessIncome({world,worldId,playerId,cityMs,realMs,characters=[]}){
  if(!key(worldId)||!key(playerId)||!time(cityMs)||!time(realMs)||world?.living_world_finance_player_id!==playerId)return world;
- const previous=world.living_world_city_economy;
- const rows=readEconomyAccounts(previous,worldId,realMs);
- const a=rows?.find(x=>x.actorId===playerId);
- if(!a)return world;
- return settleBusinessAccounts({world,worldId,playerId,cityMs,pay:(due,settlement)=>{
+ const previous=world.living_world_city_economy, rows=readEconomyAccounts(previous,worldId,realMs);
+ if(!rows)return world;
+ const residents=new Set(characters.filter(adult).map(x=>String(x.id)));
+ let paid=false;
+ const settled=settleBusinessAccounts({world,worldId,playerId,cityMs,pay:(actorId,due,settlement)=>{
+  if(actorId!==playerId&&!residents.has(actorId))return 0;
+  let a=rows.find(x=>x.actorId===actorId),fresh=!a;
+  if(fresh){if(rows.length>=MAX)return 0;a=init(actorId);}
   const amount=Math.min(due,LIMIT-a.balance,LIMIT-a.earned);
-  if(!money(amount)||amount<=0||a.lastRealAt!==null&&realMs<=a.lastRealAt)return null;
-  const e="worldlife:"+worldId+":business-profit:"+playerId+":"+settlement;
-  if(a.journal.some(t=>t.eventKey===e))return null;
+  if(!money(amount)||amount<=0||a.lastRealAt!==null&&realMs<=a.lastRealAt)return 0;
+  const e="worldlife:"+worldId+":business-profit:"+actorId+":"+settlement;
+  if(a.journal.some(t=>t.eventKey===e))return 0;
   a.earned+=amount;a.balance+=amount;a.lastRealAt=realMs;
-  const receipt={id:txId(worldId,playerId,e),eventKey:e,kind:"business_income",category:"business_profit",
+  const receipt={id:txId(worldId,actorId,e),eventKey:e,kind:"business_income",category:"business_profit",
    settlement,amount,balanceAfter:a.balance,realAt:realMs,cityAt:cityMs};
   a.journal=[...a.journal,receipt].slice(-KEEP);
-  return {amount,state:{version:1,worldId,accounts:rows}};
+  if(fresh)rows.push(a);
+  paid=true;return amount;
  }});
+ return paid?{...settled,living_world_city_economy:{version:1,worldId,accounts:rows.sort((a,b)=>a.actorId.localeCompare(b.actorId))}}:settled;
 }
