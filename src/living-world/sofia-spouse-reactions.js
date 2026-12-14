@@ -88,6 +88,11 @@ function candidates({world,worldId,roster,cityMs}){
     "Макс, помню, ты отказался, и я не стала спорить. Но они продолжают очернять твоё имя. Мне очень больно на это смотреть. Пожалуйста, подумай ещё раз: не об интервью, а о коротком заявлении. Если скажешь нет, я больше не буду настаивать.",
     "Ты уже сказал, что не хочешь отвечать. Я это уважаю. Но нападки не стихли, и мне за тебя тревожно. Подумай ещё раз о коротком заявлении. Если не захочешь, больше не подниму это первой.");
   const banking=readMunicipalBankNews(scope);
+  const smear=banking.find(x=>x.key==="granov-business-visit-rumor");
+  // Sofia reads the column, not the player's conversation or the hidden canon.
+  if(smear)add(smear.key,smear.at,4,"worried","В колонке выдвинули неподтверждённое обвинение после визита Ренцова.",
+   "Макс, прочитала про человека, который приходил к тебе. В статье уже ведут себя так, будто всё подписано. Я переживаю. Если хочешь, расскажи, как было на самом деле.",
+   "Видела колонку о визите Ренцова. Сам факт встречи не подтверждает сделку. Но меня тревожит, как об этом теперь говорят.");
   const titleBuy=banking.find(x=>x.key==="municipal-bank-sale"),
     invested=banking.find(x=>x.key==="municipal-bank-recapitalized"),
     recovered=banking.find(x=>x.key==="municipal-bank-restored");

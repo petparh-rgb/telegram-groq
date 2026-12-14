@@ -3351,7 +3351,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
     packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",cancelled:"Отозван",offered:"Ожидает ответа",accepted:"Принят"};
-  const commerceFailures={bank_sale_not_yet_open:"Дождись публикации мэрии об условиях и причинах продажи.",bank_talk_to_sofia:"Сначала обсуди покупку с Софией дома.",city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  const commerceFailures={bank_offer_office_only:"Встреча проходит в кабинете Максима в бизнес-центре.",bank_sale_not_yet_open:"Дождись публикации мэрии об условиях и причинах продажи.",bank_talk_to_sofia:"Сначала обсуди покупку с Софией дома.",city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
   function commerceButton(label,action,disabled=false,cls="secondary"){
     const node=element("button",label,cls);
     node.disabled=Boolean(disabled);
@@ -3658,6 +3658,20 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const businessDisabled=disabled||!businessAtHome();
       if(!businessAtHome())panel.append(element("p","Покупки, подарки и кадровые решения доступны только дома.","muted"));
       const city=s.municipalBudget;
+      const guest=s.bankInvitation;
+      if(guest){
+        const row=commerceRow(guest.stage==="invited"?"Деловое приглашение":"Предложение о вложениях",guest.agent);
+        if(guest.line)row.append(element("p",guest.line));
+        if(guest.note)row.append(element("p",guest.note,"muted"));
+        if(guest.stage==="invited"||guest.stage==="met"){
+          const office=s.locationId===guest.office;
+          if(!office)row.append(element("p","Деловой квартал → Бизнес-центр → Кабинет Макса","muted"));
+          if(guest.stage==="invited")row.append(commerceButton("Начать встречу",()=>quoteCommerce("granov_bank_offer",{kind:"meet"},"Принять Вадима Ренцова в кабинете? Это только разговор, без сделки и списаний."),disabled||!office));
+          else row.append(commerceButton("Запросить документы",()=>quoteCommerce("granov_bank_offer",{kind:"documents"},"Попросить письменное предложение? Это не согласие на вложения."),disabled||!office),
+            commerceButton("Отказаться",()=>quoteCommerce("granov_bank_offer",{kind:"decline"},"Отказаться от предложения Ренцова? Деньги не будут приняты."),disabled||!office));
+        }
+        panel.append(row);
+      }
       if(city){
         panel.append(commerceRow("Бюджет города",commerceCredit(city.available)));
         if(city.bailout>0)panel.append(commerceRow("Помощь банку из бюджета","−"+commerceCredit(city.bailout)));
