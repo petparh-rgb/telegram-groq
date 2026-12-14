@@ -19,7 +19,7 @@ const ledger=(world,worldId,playerId)=>{
  return value?.worldId===worldId&&value.ownerId===playerId&&Number.isSafeInteger(value.sequence)&&value.sequence>=0&&
    value.entries&&typeof value.entries==="object"&&!Array.isArray(value.entries)?value:null;
 };
-const commercial=listing=>listing?.kind==="business_purchase"&&!!getCityLocation(listing.locationId);
+const commercial=listing=>listing?.kind==="business_purchase"&&(listing.locationId===null||!!getCityLocation(listing.locationId));
 export function sofiaAgencyUnavailable(world,worldId){
  const state=world?.city_sofia_career;
  return state?.worldId===worldId&&(!!state.agency||state.pending?.listingId==="model-agency");
@@ -76,11 +76,22 @@ export function readResidentBusinesses(state,worldId,actorId){
 }
 export function businessAvailability(world,worldId,playerId,listingId){
  const l=ledger(world,worldId,playerId),offer=cityBusinessListing(listingId);
- if(!l||!commercial(offer))return "business_unavailable";
+ if(!l||!commercial(offer)||offer.preOwned)return "business_unavailable";
  if(Object.hasOwn(l.entries,listingId))return "business_owned";
  // A pending gift owns/reserves the same operating business, not a second copy.
  if(listingId==="model-agency"&&sofiaAgencyUnavailable(world,worldId))return "business_unavailable";
  return null;
+}
+export function maxBusinessCenterDue(world,worldId){
+ return world?.city_owned_businesses?.worldId!==worldId||!Object.hasOwn(world.city_owned_businesses.entries??{},"business-center");
+}
+export function activateMaxBusinessCenter({world,worldId,playerId,cityMs}){
+ if(!world||!residentKey(playerId)||!time(cityMs)||!maxBusinessCenterDue(world,worldId))return world;
+ const l=ledger(world,worldId,playerId);
+ if(!l)return world;
+ return {...world,living_world_finance_player_id:playerId,[field]:{...l,entries:{...l.entries,
+  "business-center":{since:cityMs,through:Math.floor(cityMs/businessDay),source:"initial_owner",
+    balance:0,gross:0,costs:0,paid:0,lastProfit:0}}}};
 }
 export function registerBusinessPurchase({world,worldId,playerId,listingId,cityMs,receiptId}){
  if(businessAvailability(world,worldId,playerId,listingId)||!time(cityMs)||!/^[a-f0-9]{32}$/u.test(receiptId||""))return null;

@@ -22,8 +22,10 @@ const start=()=>call({},"imba",{},friday).world;
 const advance=(world,cityMs,realMs=friday+4000)=>advancePlayerBusinessIncome({world,worldId,playerId:"max",characters,cityMs,realMs});
 test("phone market maps independent commercial entities; public institutions and individual club rooms aren't sold",()=>{
  const view=read({});
- assert.equal(view.businesses.length,13);
- assert.ok(view.businesses.every(b=>getCityLocation(b.locationId)&&b.available));
+ assert.equal(view.businesses.length,15);
+ assert.ok(view.businesses.every(b=>b.id==="florist"?b.locationId===null&&b.available:
+   b.id==="business-center"?getCityLocation(b.locationId)&&b.owned&&!b.available:getCityLocation(b.locationId)&&b.available));
+ assert.ok(view.businesses.find(b=>b.id==="business-center").owned);
  assert.ok(view.businesses.some(b=>b.id==="bar"&&b.locationId==="restbar"));
  for(const id of ["clubvip","home","cityhall","school","sofia-foundation"])
   assert.equal(buy(start(),id).reason,"business_unavailable");

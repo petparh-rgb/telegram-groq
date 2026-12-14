@@ -512,6 +512,7 @@ ${cityNightTheme}
   <button id="calendar" type="button" class="secondary" aria-selected="false">События</button>
   <button id="open-city-social" type="button" class="secondary" aria-haspopup="dialog">Лента</button>
   <button id="city-wallet-open" class="secondary" type="button" hidden>Игровой банк</button>
+  <button id="city-business-open" class="secondary" type="button" hidden>Бизнес</button>
   <button id="city-car-toggle" class="secondary" aria-expanded="false" aria-controls="city-car-panel">Машина</button>
 </nav>
 <section id="city-car-panel" hidden aria-label="Машина Макса">
@@ -534,6 +535,9 @@ ${cityNightTheme}
   <p id="sofia-city-nearby"></p>
   <p id="sofia-city-reputation" hidden></p>
 </section>
+<details id="city-background-population" class="entry" hidden><summary id="city-background-title">Фоновое население</summary>
+  <p id="city-background-counts"></p><small class="muted">Это общая статистика. Эти жители не отображаются на карте и не попадают в журнал перемещений.</small>
+</details>
 <section id="city-holiday-banner" class="entry" hidden><strong id="city-holiday-title"></strong><p id="city-holiday-text" class="muted"></p></section>
 <section id="city-clock-panel" hidden><h2>Время города</h2><p id="city-clock-label"></p><p id="city-clock-rate" class="muted"></p><div class="story-controls"><button id="clock-skip-1" class="secondary">+1 ч</button><button id="clock-skip-3" class="secondary">+3 ч</button><button id="clock-skip-6" class="secondary">+6 ч</button><button id="clock-skip-12" class="secondary">+12 ч</button></div><p id="clock-skip-status" class="muted" role="status"></p></section>
 <nav class="tabs" aria-label="Фильтры города"><button id="all-filter" aria-selected="true">Все</button><button id="places-filter" aria-selected="false">Локации</button><button id="people-filter" aria-selected="false">Персонажи</button><button id="meetings-filter" aria-selected="false">Встречи</button></nav>
@@ -544,7 +548,7 @@ ${cityNightTheme}
 <div id="people-section"><div class="section-head"><h2>Персонажи рядом</h2><button class="link" id="show-people">Все персонажи ›</button></div><div class="person-grid" id="nearby-cards"></div></div>
 </div>
 <div id="characters-panel" hidden><div id="character-list"><div class="section-head"><h2>Персонажи мира</h2><button class="link" id="open-rel-map">Связи ›</button></div><p class="muted">Последние подтверждённые позиции и прогнозы расписания.</p><button id="city-resident-open" type="button" class="secondary" hidden>＋ Добавить жителя</button><nav class="character-filter" aria-label="Фильтры персонажей"><button id="char-all" aria-pressed="true">Все</button><button id="char-near" aria-pressed="false">Рядом</button><button id="char-city" aria-pressed="false">В городе</button><button id="char-unknown" aria-pressed="false">Нет локации</button></nav><p id="character-summary" class="character-list-summary" aria-live="polite"></p><div class="person-grid" id="character-cards"></div></div><section id="relationship-map" hidden><div class="section-head"><h2>Карта отношений</h2><button id="close-rel-map" class="link">‹ Персонажи</button></div><p class="muted">Сохранённые отношения мира. Стрелка показывает направление, неизвестные значения не заменяются нулями.</p><div id="relationship-nodes" class="character-filter"></div><svg id="relationship-graph" viewBox="0 0 320 280" role="img" aria-label="Связи выбранного персонажа" style="width:100%;max-height:300px"></svg><div id="relationship-details"></div></section><div id="character-detail" hidden><button id="profile-back" class="secondary profile-back">‹ Все персонажи</button><section class="profile-detail"><div id="profile-photo" class="profile-detail-art"></div><div class="profile-detail-body"><h2 id="profile-name"></h2><label id="profile-wardrobe" hidden>Образы <select id="profile-look" aria-label="Образ персонажа"></select></label><p id="profile-note" class="profile-detail-note"></p><div class="profile-facts"><div class="profile-fact"><small>Возраст</small><strong id="profile-age"></strong></div><div class="profile-fact"><small>Профессия</small><strong id="profile-profession"></strong></div><div class="profile-fact"><small>Жильё в Городе</small><strong id="profile-home-address"></strong><small id="profile-home-id"></small><details id="profile-home-rooms"><summary>Помещения · ID</summary><small id="profile-home-room-ids"></small></details></div><div class="profile-fact"><small>Рабочее место в Городе</small><strong id="profile-work-address"></strong><small id="profile-work-id"></small></div><div class="profile-fact"><small>Характер</small><strong id="profile-personality"></strong></div><div class="profile-fact"><small>Последнее сохранённое настроение</small><strong id="profile-mood"></strong></div><div class="profile-fact"><small>Местоположение по расписанию</small><strong id="profile-location"></strong></div><div class="profile-fact"><small>Текущее занятие по расписанию</small><strong id="profile-activity"></strong></div><div class="profile-fact"><small>Последнее публичное место · симуляция</small><strong id="profile-observed-location"></strong><button id="profile-observed-map" class="secondary" hidden>На карте</button></div><div id="profile-movement" class="profile-fact" hidden><small>Недавняя смена публичной локации</small><strong id="profile-movement-title"></strong><p id="profile-movement-route" class="muted"></p></div><div class="profile-fact"><small>Возможность встречи</small><strong id="profile-availability"></strong></div></div><h3 class="profile-subheading">Личное состояние</h3><div id="profile-desire" class="profile-fact"></div><p id="desire-status" class="muted" aria-live="polite"></p><h3 class="profile-subheading">Отношения с Максом</h3><div id="profile-metrics" class="profile-metrics"></div><div class="profile-detail-actions"><button id="profile-show-place">Посмотреть локацию</button><button id="profile-quick-gift" class="secondary" hidden>Подарить подарок</button><button id="profile-open-phone" class="secondary">Открыть телефон</button></div><div id="profile-invite" class="profile-fact" hidden></div><p id="profile-invite-status" class="muted" role="status"></p></div></section></div></div>
-<div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-top"><div class="story-controls"><button id="story-full-toggle" class="secondary" aria-pressed="false" hidden>Во весь экран</button><button id="story-full-chat-toggle" class="secondary" aria-expanded="true" aria-controls="story-conversation" hidden>Скрыть переписку</button><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-career-phone" type="button" class="secondary" aria-expanded="false" aria-controls="story-career-store" hidden>Телефон · Бизнес</button><button id="story-quick-gift" class="secondary" hidden>Подарить подарок</button><button id="story-transcript-refresh" class="secondary">Обновить</button><button id="story-adult-mode" class="secondary" aria-pressed="false" hidden>Режим 18+</button><button id="story-transcript-finish" class="secondary" hidden>Завершить и сохранить</button></div><select id="story-shower-angle" aria-label="Ракурс после душа" hidden>${Object.entries(showerAngles).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join("")}</select><h3 id="story-transcript-title"></h3></div><figure id="city-story-stage" class="story-stage" hidden aria-labelledby="city-story-stage-place"><img id="city-story-stage-bg" class="story-stage-bg" alt="" decoding="async"><div id="city-story-stage-depth" class="story-stage-depth" aria-hidden="true" hidden><img class="hall-far" alt="" decoding="async"><img class="hall-near" alt="" decoding="async"></div><div id="city-story-stage-cast" class="story-stage-cast"></div><figcaption class="story-stage-label"><span id="city-story-stage-place"></span><span>Глазами Макса</span></figcaption></figure><div id="story-conversation" class="story-conversation"><div id="story-nearby-speaker" class="story-nearby-speaker" hidden></div><div id="story-transcript-roster" class="story-roster"></div><div id="story-participation-actions" class="story-controls" hidden></div><div id="story-invitations" class="story-controls" hidden></div><div id="story-invite-panel" hidden><button id="story-invite-toggle" class="secondary">Пригласить персонажа</button><div id="story-invite-people" class="story-people" hidden></div></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="scene-travel-confirm-panel" hidden><p id="scene-travel-confirm-text" class="muted"></p><div class="story-controls"><button id="scene-travel-confirm">Подтвердить согласованный переход</button><button id="scene-travel-cancel" class="secondary">Отмена</button></div></div><section id="story-career-store" class="entry" hidden aria-label="Телефон Макса: покупка бизнеса"><h3>Телефон · Витрина бизнеса</h3><p id="story-career-asset"></p><p id="story-career-details" class="muted"></p><button id="story-career-buy" type="button" hidden>Купить и подарить Софии</button><p id="story-career-note" class="muted" role="status"></p></section><div id="story-transcript-messages" class="story-transcript-messages"></div></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><label class="story-adult-option" for="mini-story-adult"><input id="mini-story-adult" type="checkbox"> Режим 18+</label><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
+<div id="stories-panel" hidden><section><h2>Истории Макса</h2><p id="story-status" class="story-state" role="status"></p><div id="story-list"></div><div id="story-transcript" class="story-transcript" hidden><div class="story-top"><div class="story-controls"><button id="story-full-toggle" class="secondary" aria-pressed="false" hidden>Во весь экран</button><button id="story-full-chat-toggle" class="secondary" aria-expanded="true" aria-controls="story-conversation" hidden>Скрыть переписку</button><button id="story-transcript-back" class="secondary">‹ К списку</button><button id="story-career-phone" type="button" class="secondary" aria-expanded="false" aria-controls="story-career-store" hidden>Телефон · Бизнес</button><button id="story-business-phone" type="button" class="secondary" hidden>Бизнес</button><button id="story-quick-gift" class="secondary" hidden>Подарить подарок</button><button id="story-transcript-refresh" class="secondary">Обновить</button><button id="story-adult-mode" class="secondary" aria-pressed="false" hidden>Режим 18+</button><button id="story-transcript-finish" class="secondary" hidden>Завершить и сохранить</button></div><select id="story-shower-angle" aria-label="Ракурс после душа" hidden>${Object.entries(showerAngles).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join("")}</select><h3 id="story-transcript-title"></h3></div><figure id="city-story-stage" class="story-stage" hidden aria-labelledby="city-story-stage-place"><img id="city-story-stage-bg" class="story-stage-bg" alt="" decoding="async"><div id="city-story-stage-depth" class="story-stage-depth" aria-hidden="true" hidden><img class="hall-far" alt="" decoding="async"><img class="hall-near" alt="" decoding="async"></div><div id="city-story-stage-cast" class="story-stage-cast"></div><figcaption class="story-stage-label"><span id="city-story-stage-place"></span><span>Глазами Макса</span></figcaption></figure><div id="story-conversation" class="story-conversation"><div id="story-nearby-speaker" class="story-nearby-speaker" hidden></div><div id="story-transcript-roster" class="story-roster"></div><div id="story-participation-actions" class="story-controls" hidden></div><div id="story-invitations" class="story-controls" hidden></div><div id="story-invite-panel" hidden><button id="story-invite-toggle" class="secondary">Пригласить персонажа</button><div id="story-invite-people" class="story-people" hidden></div></div><p id="story-transcript-scene" class="story-transcript-scene"></p><p id="story-transcript-note" class="muted" role="status"></p><div id="scene-travel-confirm-panel" hidden><p id="scene-travel-confirm-text" class="muted"></p><div class="story-controls"><button id="scene-travel-confirm">Подтвердить согласованный переход</button><button id="scene-travel-cancel" class="secondary">Отмена</button></div></div><section id="story-career-store" class="entry" hidden aria-label="Телефон Макса: покупка бизнеса"><h3>Телефон · Витрина бизнеса</h3><p id="story-career-asset"></p><p id="story-career-details" class="muted"></p><button id="story-career-buy" type="button" hidden>Купить и подарить Софии</button><p id="story-career-note" class="muted" role="status"></p></section><div id="story-transcript-messages" class="story-transcript-messages"></div></div><div id="story-send-row" class="story-send-row" hidden><textarea id="story-draft" rows="2" maxlength="2000" placeholder="Реплика или действие Макса" aria-label="Реплика Макса"></textarea><button id="story-send">Отправить</button></div></div><div class="story-controls"><button id="new-mini-story">Новая история</button><button id="open-stories" class="secondary">Продолжить диалог в Telegram</button></div><div id="story-compose" class="story-compose" hidden><h3>Новая история</h3><label for="mini-story-title">Название</label><textarea id="mini-story-title" maxlength="120" rows="1" placeholder="Название истории"></textarea><label for="mini-story-scene">Начальная обстановка</label><textarea id="mini-story-scene" maxlength="2000" rows="4" placeholder="Где и что происходит?"></textarea><label class="story-adult-option" for="mini-story-adult"><input id="mini-story-adult" type="checkbox"> Режим 18+</label><p>Участники</p><div id="story-people" class="story-people"></div><div class="story-controls"><button id="mini-story-create">Создать</button><button id="mini-story-cancel" class="secondary">Отмена</button></div></div></section></div>
 <div id="list-panel" role="tabpanel" aria-labelledby="journal" hidden><section><h2 id="list-title">Журнал города</h2><div id="calendar-filters" class="calendar-filters" hidden><label for="calendar-person" class="muted">Персонаж</label><select id="calendar-person" class="calendar-filter"><option value="">Все персонажи</option></select></div><div id="city-list" aria-live="polite"></div></section></div>
 <div id="phone-panel" class="phone-screen" hidden>
   <div id="phone-screen-heading" class="phone-screen-heading"><div><p class="atlas-kicker">Связь</p><h1>Телефон Макса</h1></div><button id="phone-reload" class="secondary" type="button" aria-label="Обновить телефон">↻</button></div>
@@ -787,12 +791,12 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
 
   const outdoorCoords = {
     home:[56,40], residential:[56,109], park:[56,182], waterfront:[56,267],
-    center:[180,182], office:[180,40], modelagency:[304,40], cafe:[180,109], restaurant:[180,267],
+    center:[180,182], office:[180,40], businesscenter:[60,42], modelagency:[304,40], cafe:[180,109], restaurant:[180,267],
     mall:[304,182], gym:[304,267], reception:[238,322], gymlounge:[310,322],nightclub:[304,109],
     cityhall:[41,322],bank:[106,322],stripclub:[171,322]
   };
   const indoorCoords={center:[180,30],nightclub:[180,82],clubfoyer:[180,134],clubcloakroom:[56,134],clubdance:[56,200],clubbar:[56,267],clublounge:[180,200],clubvip:[180,267],clubhall:[304,134],clubrestroom:[304,200],clubstallone:[245,315],clubstalltwo:[294,315],clubstallthree:[343,315]};
-  const labels = {home:"Дом",residential:"Квартал",park:"Парк",waterfront:"Набережная",center:"Центр",cityhall:"Мэрия",bank:"Банк",stripclub:"Клуб 18+",stripclubvip:"VIP-зал",stripclubprivate:"Приват",stripclubrestroom:"Туалет",stripclubstall:"Закрыто",office:"Офис",modelagency:"Агентство","modelagencystudio":"Студия",cafe:"Кафе",restaurant:"Ресторан",mall:"ТЦ",gym:"Фитнес",reception:"Ресепшен",gymlounge:"Отдых",nightclub:"Клуб",clubfoyer:"Фойе",clubcloakroom:"Гардероб",clubdance:"Танцпол",clubbar:"Бар",clublounge:"Лаунж",clubvip:"VIP",clubhall:"Коридор",clubrestroom:"Туалет",clubstallone:"1",clubstalltwo:"2",clubstallthree:"3"};
+  const labels = {home:"Дом",residential:"Квартал",park:"Парк",waterfront:"Набережная",center:"Центр",cityhall:"Мэрия",bank:"Банк",stripclub:"Клуб 18+",stripclubvip:"VIP-зал",stripclubprivate:"Приват",stripclubrestroom:"Туалет",stripclubstall:"Закрыто",office:"Деловой квартал",businesscenter:"Бизнес-центр",businesscenteroffice:"Кабинет Макса",modelagency:"Агентство","modelagencystudio":"Студия",cafe:"Кафе",restaurant:"Ресторан",mall:"ТЦ",gym:"Фитнес",reception:"Ресепшен",gymlounge:"Отдых",nightclub:"Клуб",clubfoyer:"Фойе",clubcloakroom:"Гардероб",clubdance:"Танцпол",clubbar:"Бар",clublounge:"Лаунж",clubvip:"VIP",clubhall:"Коридор",clubrestroom:"Туалет",clubstallone:"1",clubstalltwo:"2",clubstallthree:"3"};
   const symbols = {
     home:"M-13 0 L0 -13 13 0 M-10 -2 V13 H10 V-2 M-3 13 V5 H3 V13",
     residential:"M-14 12 V-7 H-2 V12 M2 12 V-12 H14 V12 M-10 -3 H-6 M-10 2 H-6 M6 -7 H10 M6 -2 H10 M6 3 H10",
@@ -2419,9 +2423,17 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       ? "Рядом по отметкам: " + status.nearby.join(", ") : "Нет подтверждённых отметок о том, кто рядом";
   }
   function render() {
-    for(const id of ["city-wallet-open","settings-bank-open"])byId(id).hidden=data?.commerceAvailable!==true&&!commerceState;
+    for(const id of ["city-wallet-open","settings-bank-open","city-business-open"])byId(id).hidden=data?.commerceAvailable!==true&&!commerceState;
     byId("city-web-pair-settings").hidden=webSurface||data?.webAvailable!==true;
     renderClock();renderCityVisual();renderSofiaStatus();renderPlayerInvitations();
+    const pop=data?.backgroundPopulation,bg=byId("city-background-population");
+    bg.hidden=!pop;
+    if(pop){
+      const fmt=n=>new Intl.NumberFormat("ru-RU").format(n);
+      byId("city-background-title").textContent="Фоновое население: "+fmt(pop.total);
+      byId("city-background-counts").textContent="На работе: "+fmt(pop.working)+" · Дома: "+fmt(pop.home)+
+        " · Отдыхают вне дома: "+fmt(pop.leisure)+" · Заняты делами: "+fmt(pop.errands);
+    }
     const map=byId("map");map.replaceChildren();
     const indoors=!overviewMap&&(data.currentId==="nightclub"||data.currentId.startsWith("club"));
     const currentArea=data.locations.find(l=>l.id===data.currentId);
@@ -2891,7 +2903,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const focused=activeTab==="phone-tab"&&Boolean(phoneData?.live.some(c=>c.status==="active"));
     byId("screen-header").hidden=activeTab==="phone-tab";byId("status").hidden=activeTab==="phone-tab";
     byId("city-simulation-status").setAttribute("data-phone-page",String(activeTab==="phone-tab"));
-    if(data?.commerceAvailable===true)for(const id of ["city-wallet-open","settings-bank-open"])byId(id).hidden=false;
+    if(data?.commerceAvailable===true)for(const id of ["city-wallet-open","settings-bank-open","city-business-open"])byId(id).hidden=false;
     if(focused){
       updateCallDuration();
       if(callTimer===null&&typeof window.setInterval==="function")callTimer=window.setInterval(updateCallDuration,1000);
@@ -3293,13 +3305,19 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   }
   // The commerce screen is lazily loaded and does not participate in phone or story polling.
   let commerceState=null,commerceBusy=false,commerceNeedsRefresh=false,commerceOpen=false,commerceRequest=null;
-  let commerceView="bank",commerceShop="",commerceOperation=null;
+  let commerceView="bank",commerceShop="",commerceOperation=null,businessStoryId=null;
   const commerceCart=new Map();
   const commerceFamilyLimit=1000000;
   const commerceList=value=>Array.isArray(value)?value:[];
   const commerceCredit=value=>new Intl.NumberFormat("ru-RU").format(Number.isSafeInteger(value)?value:0)+" ₵";
   const commerceStock=id=>commerceList(commerceState?.catalog).find(x=>x.id===id);
   const commerceContact=id=>commerceList(commerceState?.contacts).find(x=>x.id===id)?.name||"Персонаж";
+  const isBusinessOp=action=>["buy_business","business_role","business_staff"].includes(action);
+  const cityHomeForBusiness=id=>["home","homehall","homeliving","homekitchen","homebedroom","homebathroom","hometoilet","homebalcony"].includes(id);
+  const businessSceneAllowed=()=>Boolean(businessStoryId&&transcriptData?.id===businessStoryId&&transcriptData.active&&
+    !transcriptData.blocked&&!transcriptData.pendingTurnId&&!storyBusy&&!transcriptSending&&cityHomeForBusiness(transcriptData.stage?.id));
+  const allowCommerceOp=(action,payload)=>isOrderReceipt(action,payload)||isBusinessOp(action)&&businessSceneAllowed();
+  const businessAtHome=()=>cityHomeForBusiness(commerceState?.locationId??data?.currentId);
   const isOrderReceipt=(action,payload)=>action==="item"&&payload?.kind==="receive";
   const commerceLock=(allowDuringStory=false)=>commerceBusy||commerceNeedsRefresh||phoneBusy||phoneNeedsRefresh||
     Boolean(phoneData?.live.some(x=>x.status==="active"||x.status==="ringing"))||Boolean(commerceState?.blocked||phoneData?.blocked)||
@@ -3308,7 +3326,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
     packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",cancelled:"Отозван",offered:"Ожидает ответа",accepted:"Принят"};
-  const commerceFailures={business_unavailable:"Этот бизнес сейчас не продаётся.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  const commerceFailures={business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
   function commerceButton(label,action,disabled=false,cls="secondary"){
     const node=element("button",label,cls);
     node.disabled=Boolean(disabled);
@@ -3432,7 +3450,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     let reaction=null,note="Результат не подтверждён. Проверь список подарков, не отправляй повторно вслепую.";
     try{
       const response=await cityFetch("/city-commerce-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
-        body:JSON.stringify({action:op.action,revision:op.revision,payload:op.payload}),cache:"no-store"});
+        body:JSON.stringify({action:op.action,revision:op.revision,payload:op.payload,...(op.storyId?{storyId:op.storyId}:{})}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
       if(result?.ok===true){
@@ -3483,13 +3501,13 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const occupied=phoneData?.live.some(x=>x.status==="active"||x.status==="ringing");
     byId("commerce-panel").hidden=!commerceState||Boolean(occupied);
     const available=data?.commerceAvailable===true||Boolean(commerceState);
-    for(const id of ["city-wallet-open","settings-bank-open"])byId(id).hidden=!available;
+    for(const id of ["city-wallet-open","settings-bank-open","city-business-open"])byId(id).hidden=!available;
     byId("city-bank-status").textContent=occupied?"Банк недоступен во время звонка.":!commerceState?"Игровой банк временно недоступен.":"";
     byId("commerce-body").hidden=!commerceOpen;
     byId("commerce-toggle").setAttribute("aria-expanded",String(commerceOpen));
     byId("commerce-toggle").textContent=commerceOpen?"Свернуть":"Открыть";
     const note=byId("commerce-block");
-    note.hidden=!commerceOpen||!commerceLock();
+    note.hidden=!commerceOpen||!commerceLock(commerceView==="business"&&businessSceneAllowed());
     note.textContent=commerceNeedsRefresh?"Сначала обнови кошелёк.":commerceBusy?"Проверяем операцию…":
       !commerceLock(true)?"Во время истории можно забрать готовый заказ. Покупки и переводы пока недоступны.":"Операции временно недоступны.";
   }
@@ -3526,21 +3544,22 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     try{return await pending;}finally{if(commerceRequest===pending)commerceRequest=null;}
   }
   function quoteCommerce(action,payload,question){
-    if(!commerceState||commerceLock(isOrderReceipt(action,payload))||commerceOperation)return;
-    commerceOperation={action,payload,question,revision:commerceState.revision};
+    if(!commerceState||commerceLock(allowCommerceOp(action,payload))||commerceOperation||isBusinessOp(action)&&!businessAtHome())return;
+    commerceOperation={action,payload,question,revision:commerceState.revision,...(isBusinessOp(action)&&businessSceneAllowed()?{storyId:businessStoryId}:{})};
     byId("commerce-status").textContent="";
     renderCommerce();
   }
   async function commitCommerce(){
     const op=commerceOperation;
-    if(!op||commerceLock(isOrderReceipt(op.action,op.payload))||activeTab!=="bank-tab"||!hasCityIdentity())return;
+    if(!op||commerceLock(allowCommerceOp(op.action,op.payload))||activeTab!=="bank-tab"||!hasCityIdentity()||
+      isBusinessOp(op.action)&&(!businessAtHome()||op.storyId&&!businessSceneAllowed()))return;
     if(op.revision!==commerceState.revision){commerceOperation=null;await loadCommerce();return;}
     commerceOperation=null;commerceBusy=true;renderCommerce();
     byId("commerce-status").textContent="Сохраняем игровую операцию…";
     let notice="",unknown=false;
     try{
       const response=await cityFetch("/city-commerce-action",{method:"POST",headers:{...cityAuthHeaders(),"Content-Type":"application/json"},
-        body:JSON.stringify({action:op.action,revision:op.revision,payload:op.payload}),cache:"no-store"});
+        body:JSON.stringify({action:op.action,revision:op.revision,payload:op.payload,...(op.storyId?{storyId:op.storyId}:{})}),cache:"no-store"});
       if(!response.ok&&response.status!==409)throw Error(String(response.status));
       const result=await response.json();
       if(result?.ok===true){
@@ -3564,13 +3583,14 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     nav.replaceChildren();
     check.replaceChildren();
     check.hidden=!commerceOperation;
-    const lock=commerceLock(),disabled=lock||Boolean(commerceOperation),s=commerceState;
+    const lock=commerceLock(commerceView==="business"&&businessSceneAllowed()),disabled=lock||Boolean(commerceOperation),s=commerceState;
     for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["business","Бизнес"],["requests","Желания"],["projects","Проекты"],["items","Вещи"],["family","Семья"]]){
+      if(businessStoryId&&id!=="business")continue;
       const b=commerceButton(label,()=>{commerceView=id;commerceOperation=null;renderCommerce();},commerceBusy);
       b.setAttribute("aria-pressed",String(commerceView===id));nav.append(b);
     }
     if(commerceOperation){
-      check.append(element("strong",commerceOperation.question),commerceButton("Подтвердить",commitCommerce,commerceLock(isOrderReceipt(commerceOperation.action,commerceOperation.payload)),"primary"),
+      check.append(element("strong",commerceOperation.question),commerceButton("Подтвердить",commitCommerce,commerceLock(allowCommerceOp(commerceOperation.action,commerceOperation.payload)),"primary"),
         commerceButton("Отмена",()=>{commerceOperation=null;renderCommerce();}));
     }
     if(commerceView==="bank"){
@@ -3610,6 +3630,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       }
       if(!journal.length)panel.append(element("p","Операций пока нет.","muted"));
     }else if(commerceView==="business"){
+      const businessDisabled=disabled||!businessAtHome();
+      if(!businessAtHome())panel.append(element("p","Покупки, подарки и кадровые решения доступны только дома.","muted"));
       panel.append(element("h3","Готовый бизнес"),element("p","Чистая прибыль поступает владельцу. Управляющий ведёт заведение, но не получает права на бизнес.","muted"));
       for(const b of commerceList(s.businesses).sort((a,b)=>Number(!!b.owned)-Number(!!a.owned))){
         const row=commerceRow(b.name,b.owned?(b.owned.transferred?(b.owned.recipientId?"Подарено: "+commerceContact(b.owned.recipientId):"Передано Софии"):"В собственности Макса"):b.available?commerceCredit(b.price):"Не продаётся");
@@ -3623,7 +3645,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
             const people=commerceList(s.businessPeople);
             if(people.length){
               const choice=commerceOptions([["","Выбрать жителя"],...people.map(p=>[p.id,p.name])],"Житель для "+b.name);
-              choice.disabled=disabled;
+              choice.disabled=businessDisabled;
               const gift=commerceButton("Подарить бизнес",()=>{
                 const who=choice.value;
                 if(!people.some(p=>p.id===who))return;
@@ -3636,18 +3658,44 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
                 quoteCommerce("business_role",{listingId:b.id,kind:"assign",recipientId:who},
                   "Назначить управляющим «"+b.name+"»? "+commerceContact(who)+". Бизнес и прибыль остаются у Макса.");
               },true);
-              choice.addEventListener("change",()=>{gift.disabled=disabled||!choice.value;assign.disabled=gift.disabled||choice.value===b.owned.managerId;});
-              row.append(commerceField("Житель",choice),gift,assign);
+              const hire=commerceButton("Нанять",()=>{
+                const who=choice.value;
+                if(!people.some(p=>p.id===who))return;
+                quoteCommerce("business_staff",{listingId:b.id,kind:"hire",recipientId:who},
+                  "Нанять сотрудника в «"+b.name+"»? "+commerceContact(who)+".");
+              },true);
+              choice.addEventListener("change",()=>{
+                gift.disabled=businessDisabled||!choice.value;assign.disabled=gift.disabled||choice.value===b.owned.managerId;
+                hire.disabled=gift.disabled||commerceList(b.team?.employees).some(e=>e.id===choice.value);
+              });
+              row.append(commerceField("Житель",choice),gift,assign,hire);
             }
             if(b.owned.managerId)row.append(commerceButton("Снять управляющего",()=>quoteCommerce("business_role",
-              {listingId:b.id,kind:"remove"},"Снять управляющего «"+b.name+"»? Собственник не изменится."),disabled));
+              {listingId:b.id,kind:"remove"},"Снять управляющего «"+b.name+"»? Он останется сотрудником."),businessDisabled));
+            const employees=commerceList(b.team?.employees);
+            if(employees.length)row.append(element("p","Команда:","muted"));
+            for(const employee of employees){
+              const staff=commerceRow(commerceContact(employee.id),employee.role==="manager"?"Управляющий":"Сотрудник");
+              staff.append(commerceButton("Уволить",()=>quoteCommerce("business_staff",
+                {listingId:b.id,kind:"fire",recipientId:employee.id},"Уволить из «"+b.name+"»? "+commerceContact(employee.id)+"."),businessDisabled));
+              row.append(staff);
+            }
           }
         }else if(b.available){
           row.append(element("p","Обычный день: около "+commerceCredit(b.dailyProfit)+" чистой прибыли","muted"),
             commerceButton("Купить",()=>quoteCommerce("buy_business",{listingId:b.id,price:b.price},
-              "Купить «"+b.name+"» за "+commerceCredit(b.price)+" со счёта Макса?"),disabled||b.price>s.wallet.balance));
+              "Купить «"+b.name+"» за "+commerceCredit(b.price)+" со счёта Макса?"),businessDisabled||b.price>s.wallet.balance));
         }
         panel.append(row);
+      }
+      const sofiaStaff=commerceList(s.sofiaStaffActivity);
+      if(sofiaStaff.length){
+        panel.append(element("h3","Кадровые решения Софии"));
+        for(const e of sofiaStaff.slice().reverse()){
+          const b=commerceList(s.businesses).find(x=>x.id===e.listingId);
+          const title={hire:"Наняла",fire:"Уволила",assign:"Назначила управляющим",remove:"Сняла с управления"}[e.kind];
+          if(title&&b)panel.append(commerceRow(title+": "+e.workerName,b.name));
+        }
       }
     }else if(commerceView==="shop"){
       const catalog=commerceList(s.catalog),online=commerceList(s.onlineStores).filter(id=>Object.hasOwn(commerceStores,id));
@@ -3826,6 +3874,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }
   }
   function openCityBank(){
+    businessStoryId=null;
     if(data?.commerceAvailable!==true&&!commerceState)return;
     bankBack=["settings-tab","phone-tab"].includes(activeTab)?activeTab:"map-tab";
     commerceView="bank";commerceOpen=true;commerceOperation=null;
@@ -3833,6 +3882,18 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   }
   byId("city-bank-open").addEventListener("click",()=>{if(data?.currentId==="bank")void openCityBank();});
   for(const id of ["city-wallet-open","settings-bank-open"])byId(id).addEventListener("click",openCityBank);
+  function openCityBusiness(storyId=null){
+    if(data?.commerceAvailable!==true&&!commerceState)return;
+    businessStoryId=storyId;
+    bankBack=storyId?"stories-tab":activeTab==="phone-tab"?"phone-tab":"map-tab";
+    commerceView="business";commerceOpen=true;commerceOperation=null;
+    return selectTab("bank-tab");
+  }
+  byId("city-business-open").addEventListener("click",()=>void openCityBusiness());
+  byId("story-business-phone").addEventListener("click",()=>{
+    if(transcriptData?.active&&cityHomeForBusiness(transcriptData?.stage?.id)&&!transcriptData?.blocked&&
+      !transcriptData?.pendingTurnId&&!storyBusy&&!transcriptSending)void openCityBusiness(transcriptData.id);
+  });
   byId("city-bank-back").addEventListener("click",()=>selectTab(bankBack));
   byId("commerce-toggle").addEventListener("click",()=>{
     if(!commerceState)return;
@@ -3943,6 +4004,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     fitStoryComposer();
     const blocked=!d?.active||d.blocked||transcriptSending||storyBusy;
     renderCareerPhone(d,blocked);
+    byId("story-business-phone").hidden=!d?.active||!data?.commerceAvailable||!cityHomeForBusiness(d?.stage?.id);
+    byId("story-business-phone").disabled=blocked||Boolean(d?.pendingTurnId);
     draft.disabled=blocked||Boolean(d?.pendingTurnId);send.disabled=blocked||(!d?.pendingTurnId&&!String(draft.value||"").trim());
     send.textContent=d?.finalizing?"Сохраняем…":d?.processing||transcriptSending?"Готовим ответ…":d?.pendingTurnId?"Восстановить ход":"Отправить";
     byId("story-transcript-back").disabled=transcriptSending;
@@ -4817,7 +4880,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     activeTab=id;
     if(id!=="phone-tab")renderMissedCalls();
     syncStoryFullscreen(id==="stories-tab"?transcriptData:null);
-    if(id!=="bank-tab")commerceOperation=null;
+    if(id!=="bank-tab"){commerceOperation=null;businessStoryId=null;}
     if(id!=="map-tab"){
       if(mapWindow.open){mapResume=false;mapWindow.close();}
       closeLocationWindow();observationsOpen=false;byId("city-observations-toggle").setAttribute("aria-pressed","false");clearCityVisual();

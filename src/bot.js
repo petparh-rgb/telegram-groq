@@ -1,3 +1,5 @@
+import {isBusinessCommerceAction} from "./living-world/commerce-phone.js";
+import {isEmployerQuestion,isPublicBusinessQuestion,readWorkerJobs,replyFromEmployerMemory,replyFromPublicBusinessOwnership} from "./living-world/city-business-staff.js";
 import {readSofiaCareerReputation,replyFromSofiaCareerMemory,sofiaCareerQuestion} from "./living-world/sofia-career-memory.js";
 import {readResidentBusinesses} from "./living-world/city-business-ownership.js";
 import {careerHomeStory,readSofiaCareer,sofiaCareerField,prepareSofiaCareerDream,careerDreamQuestion,maxAgencyProposal,sofiaAgencyDreamLine,careerOfferLine,careerPhoneOffer,purchaseCareerListing,finalizeSofiaCareer,sofiaCareerProfession} from "./living-world/sofia-career.js";
@@ -1738,6 +1740,13 @@ const phone = createPhoneSystem({
     const careerReply=state?.world_state&&replyFromSofiaCareerMemory({world:state.world_state,worldId:String(worldId),
       actorId:String(character.id),cityMs:cityTimeAt(readCityClock(state.world_state.city_clock),Date.now()).getTime(),question:query});
     if(careerReply)return careerReply;
+    if(state?.world_state&&(isEmployerQuestion(query)||isPublicBusinessQuestion(query))){
+      const world=state.world_state,roster=await loadScheduledCityResidents(String(worldId),{operatorRead:true,careerWorld:world});
+      const scope={world,worldId:String(worldId),roster,actorId:String(character.id),
+        cityMs:cityTimeAt(readCityClock(world.city_clock),Date.now()).getTime(),question:query};
+      const employer=replyFromEmployerMemory(scope)??replyFromPublicBusinessOwnership(scope);
+      if(employer)return employer;
+    }
     if(!encounterId){
       const world=state?.world_state,clock=readCityClock(world?.city_clock),realMs=Date.now();
       const scope={world,worldId:String(worldId),actorId:String(character.id),realMs};
@@ -8894,17 +8903,31 @@ async function loadScheduledCityResidents(worldId,{operatorRead=false,careerWorl
     limit: "101",
   });
   if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.world_id !== worldId || !r.characters || String(r.characters.id) !== String(r.character_id))) throw new Error("Unconfirmed city resident roster");
-  const context=careerWorld?{career:readSofiaCareer(careerWorld,String(worldId)),business:careerWorld.city_owned_businesses}:
+  const context=careerWorld?{career:readSofiaCareer(careerWorld,String(worldId)),business:careerWorld.city_owned_businesses,
+    staffing:careerWorld.city_business_staff,clock:careerWorld.city_clock}:
     (await db("bot_world_states",{world_id:"eq."+String(worldId),
-      select:"career:world_state->"+sofiaCareerField+",business:world_state->city_owned_businesses",limit:"1"}))?.[0]??{};
-  const career=context.career;
-  return rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity}) => {
-    const person=sofiaCareerProfession(career?.worldId===String(worldId)?career:null,
-      {...characters,citySchedule:{profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity}});
-    const cityBusinesses=readResidentBusinesses(context.business,String(worldId),String(person.id));
-    return {...person,cityAddresses:cityResidentAddresses(String(worldId),person),
-      ...(cityBusinesses.length?{cityBusinesses,profession:[person.profession,...cityBusinesses.map(b=>
-        (b.role==="owner"?"Владелец: ":"Управляющий: ")+b.name)].filter(Boolean).join(" · ")}:{})};
+      select:"career:world_state->"+sofiaCareerField+",business:world_state->city_owned_businesses,staffing:world_state->city_business_staff,clock:world_state->city_clock",limit:"1"}))?.[0]??{};
+  const scope=String(worldId),career=context.career;
+  const roster=rows.map(({characters, profile_key, schedule_days, schedule_start, schedule_end, schedule_location, schedule_activity})=>
+    sofiaCareerProfession(career?.worldId===scope?career:null,
+      {...characters,citySchedule:{profile_key,schedule_days,schedule_start,schedule_end,schedule_location,schedule_activity}}));
+  const staffingWorld={city_sofia_career:career,city_owned_businesses:context.business,city_business_staff:context.staffing};
+  const cityMs=cityTimeAt(readCityClock(context.clock),Date.now()).getTime();
+  return roster.map(person=>{
+    const {jobs,released}=readWorkerJobs({world:staffingWorld,worldId:scope,roster,person,cityMs});
+    const owner=readResidentBusinesses(context.business,scope,String(person.id)).filter(b=>b.role==="owner");
+    const cityBusinesses=[...jobs,...owner];
+    const addresses=cityResidentAddresses(scope,person);
+    const lostPrimary=released.some(r=>r.locationId===addresses?.work?.locationId||
+      r.locationId===getCityLocation(addresses?.work?.locationId)?.parent);
+    const primary=jobs.find(j=>j.primary);
+    const profession=lostPrimary?"Ищет работу":primary?.formerManager?"Сотрудник: "+primary.name:person.profession;
+    return {...person,cityAddresses:lostPrimary&&addresses?{...addresses,work:{...addresses.work,
+      locationId:null,label:"Нет закреплённого рабочего места",scheduled:false}}:addresses,
+      ...(released.length?{cityStaffReleased:released,staffOriginalSchedule:person.citySchedule,staffOriginalProfession:person.profession}:{}),
+      ...(lostPrimary?{citySchedule:{},profession}:{}),
+      ...(cityBusinesses.length?{cityBusinesses,profession:[profession,...cityBusinesses.map(b=>
+        (b.role==="owner"?"Владелец: ":b.role==="manager"?"Управляющий: ":"Сотрудник: ")+b.name)].filter(Boolean).join(" · ")}:{})};
   }).sort((a,b)=>a.name.localeCompare(b.name,"ru")||String(a.id).localeCompare(String(b.id)));
 }
 
@@ -9970,7 +9993,17 @@ const runMiniCommercePhone = createCityCommerceRuntime({
     const receiveOrder=action?.action==="item"&&action?.payload?.kind==="receive";
     const liveKeys=action?.action==="car_gift"&&action?.payload?.kind==="offer"&&action.payload.conversationType==="story"&&Boolean(action.payload.conversationId);
     const textMoney=action?.action?.startsWith("chat_");
-    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId,{ignoreStories:receiveOrder||liveKeys||textMoney})))return true;
+    let homeBusiness=false;
+    if(isBusinessCommerceAction(action?.action)&&action.storyId){
+      const id=action.storyId;
+      if(String(await getStoredActiveStoryId(chatId)||"")!==id||await messagePersistence.getPendingMiniTurn(id))return true;
+      const story=await loadStoryForChat(chatId,id);
+      if(!story||String(story.world_id)!==worldId)return true;
+      const room=await readCityStoryLocation({db,worldId,chatId:getSharedWorldChatId(chatId,getSharedWorldScopeOptions()),story,active:true});
+      if(!isSharedHomeLocation(room?.id))return true;
+      homeBusiness=true;
+    }
+    if(cityClockPending(world)||await cityCar.isOccupied(worldId)||(!giftOffer&&await readCityFocus(chatId,{ignoreStories:receiveOrder||liveKeys||textMoney||homeBusiness})))return true;
     return Boolean(await miniStoryBlockReason(chatId,{allowActiveCall:giftOffer}));
   },
   withMutationLease:(chatId,worldId,task)=>withChatLock(chatId,()=>

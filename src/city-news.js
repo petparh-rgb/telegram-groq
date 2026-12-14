@@ -1,3 +1,4 @@
+import {readPublicBusinessTitleNews} from "./living-world/city-business-staff.js";
 import {readSofiaAgencyMilestoneNews} from "./living-world/sofia-career-memory.js";
 import {readSofiaCareerNews} from "./living-world/sofia-career.js";
 import {readHolidayEncoreNews} from "./living-world/holiday-encore.js";
@@ -41,6 +42,8 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,undefined,entry.illustration);
  for(const event of [...readSofiaCareerNews({world,worldId,cityMs}),...readSofiaAgencyMilestoneNews({world,worldId,cityMs})])
    push(event.key,event.at,[event.title,event.text],"city",undefined,"sofia");
+ for(const event of readPublicBusinessTitleNews({world,worldId,roster,cityMs}))
+   push(event.key,event.at,[event.title,event.text],"city");
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))
    push(event.key,event.at,[event.title,event.text],event.discussionTopic,undefined,"max");
  for(const p of mergePublicPlanResults(world?.public_group_plan_results,[],roster,new Date(cityMs))){

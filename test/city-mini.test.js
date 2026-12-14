@@ -47,7 +47,7 @@ test("HTTP API exposes state only to verified users; health checks remain availa
     assert.equal(result.headers.get("cache-control"),"no-store");
     const state=await result.json();
     assert.equal(state.currentId,"home");
-    assert.equal(state.locations.length,93);
+    assert.equal(state.locations.length,95);
     const hotel=state.locations.find(x=>x.id==="hotel");
     const room=state.locations.find(x=>x.id==="hotelroom");
     assert.deepEqual(hotel.links,["office"]);
