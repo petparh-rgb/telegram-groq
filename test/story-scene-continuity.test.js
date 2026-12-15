@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {currentSceneSnapshot,buildSceneCastGuard,sceneCastInstruction} from "../src/story-scene-continuity.js";
+
+const sofia={name:"София"}, dmitry={name:"Дмитрий"}, artem={name:"Артём"}, alina={name:"Алина Соколова"};
+const known=[sofia,dmitry,artem,alina];
+test("a stale scene snapshot is not trusted after a newer saved response",()=>{
+ const snapshot={state:"Книга на столе",updated_at:"2026-01-01T10:00:00Z"};
+ assert.equal(currentSceneSnapshot(snapshot,{created_at:"2026-01-01T10:00:01Z"}),"");
+ assert.equal(currentSceneSnapshot(snapshot,{created_at:"2026-01-01T09:59:59Z"}),snapshot.state);
+ assert.equal(currentSceneSnapshot(snapshot,{created_at:"bogus"}),"");
+});
+test("rejects off-roster live action and speaker tags",()=>{
+ const check=buildSceneCastGuard([sofia,dmitry],known);
+ for(const line of ["Артем вошёл в комнату.", "В комнату вошла Алина Соколова.", "**Артём:** Я тут.", "Пока они читали, Артём вдруг появился у двери."]){
+   assert.equal(check(line,"fallback"),"fallback",line);
+ }
+});
+test("allows the current cast, reported events and mentions in quotes",()=>{
+ const check=buildSceneCastGuard([sofia,dmitry],known);
+ for(const line of ["Дмитрий подошёл к окну.", "София сказала: «Артём ответил мне вчера».", "Вчера Артём зашёл за книгой.", "Артёма здесь нет."]){
+   assert.equal(check(line,"fallback"),line);
+ }
+ assert.equal(buildSceneCastGuard([sofia,dmitry,artem],known)("Артём подошёл к окну.","fallback"),"Артём подошёл к окну.");
+ assert.match(sceneCastInstruction([sofia,dmitry]),/Макс, София, Дмитрий/);
+});
