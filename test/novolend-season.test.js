@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
-import {readNovolendSeason,applyNovolendEpisode,readSeasonNews,formatSeasonActorMemory,seasonField,seasonHours} from "../src/living-world/novolend-season.js";
+import {readNovolendSeason,applyNovolendEpisode,readSeasonNews,formatSeasonActorMemory,seasonField,seasonHours,preserveOwnerStoryLedgers} from "../src/living-world/novolend-season.js";
 import {parseCommercePhoneAction,applyCommercePhoneAction,readCommercePhone} from "../src/living-world/commerce-phone.js";
 
 const H=3600000,worldId="season-test",start=1801010000000;
@@ -53,4 +53,15 @@ test("no catch-up flood or spoiler in the owner view, stale revision rejected",(
  assert.equal(readSeasonNews(scope(selected.world,now+1)).length,0);
  assert.equal(parseCommercePhoneAction({...req(card.episode.id,"a",0),payload:{episodeId:card.episode.id,choice:"a",amount:1}}),null);
  assert.equal(readNovolendSeason({...scope(original,now),worldId:"wrong"}),null);
+});
+
+test("simulator commit preserves the latest real player choice and never restores a paused experiment reset",()=>{
+ const ledger={version:1,history:[{episodeId:"uninvited",choice:"a",at:start}]};
+ const next={[seasonField]:{history:[]},city_bank_betrayal_experiment:{step:4},keep:true};
+ preserveOwnerStoryLedgers(next,{[seasonField]:ledger,living_world_phone_revision:5,city_sofia_bank_handover:{pauseBetrayal:true}});
+ assert.equal(next[seasonField],ledger);
+ assert.equal(next.living_world_phone_revision,5);
+ assert.equal(next.city_sofia_bank_handover.pauseBetrayal,true);
+ assert.equal(next.city_bank_betrayal_experiment,undefined);
+ assert.ok(next.keep);
 });

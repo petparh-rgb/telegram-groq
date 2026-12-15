@@ -1,3 +1,4 @@
+import {preserveOwnerStoryLedgers} from "./living-world/novolend-season.js";
 import {bankCaseSofiaSeparation,formatBankCaseSofiaContext} from "./living-world/bank-betrayal-case.js";
 import {formatOwnSofiaRelationshipTrial,readSofiaRelationshipTrial} from "./living-world/sofia-relationship-trial.js";
 import {formatSofiaSpouseReactionMemory} from "./living-world/sofia-spouse-reactions.js";
@@ -1664,6 +1665,7 @@ export function createWorldLifeSystem({
         for(const key of ["city_clock","city_clock_checkpoint_ms","city_clock_processed_revision","city_clock_operational_revision","learning_library_v1","city_sofia_relationship_trial"]){
           if(Object.hasOwn(latestState,key))nextState[key]=latestState[key];
         }
+        preserveOwnerStoryLedgers(nextState,latestState);
         preserveNewYearMemory(nextState,latestState);
         if(Object.hasOwn(latestState,"living_world_execution"))nextState.living_world_execution=latestState.living_world_execution;
         if(Object.hasOwn(latestState,"living_world_presence"))nextState.living_world_presence=latestState.living_world_presence;

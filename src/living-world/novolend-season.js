@@ -113,3 +113,12 @@ export function formatSeasonActorMemory({world,worldId,cityMs,actorId}){
  const facts=(season(world,worldId,cityMs)?.history??[]).filter(e=>tags.includes(byId.get(e.episodeId)?.[2])).slice(-3);
  return facts.length?"ПРОИЗОШЕДШИЕ ЭПИЗОДЫ НОВОЛЕНДА. Не выдумывай чужие слова.\n"+facts.map(result).join("\n"):"";
 }
+
+// An asynchronous simulation reply has no authority over player-confirmed
+// story/commerce choices. Copy their latest committed values, including resets.
+export function preserveOwnerStoryLedgers(next,latest){
+ for(const key of [seasonField,"city_business_stories","city_sofia_bank_handover","city_bank_betrayal_experiment","living_world_phone_revision"]){
+  if(Object.hasOwn(latest,key))next[key]=latest[key];
+  else delete next[key];
+ }
+}
