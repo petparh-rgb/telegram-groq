@@ -1898,7 +1898,7 @@ const phone = createPhoneSystem({
       select:"trip:world_state->"+groupVacationField+",clock:world_state->city_clock",limit:"1",
     }).catch(()=>[]):Promise.resolve([]);
     const [worldContext,tripSnapshot]=await Promise.all([
-      worldLife&&worldId?worldLife.getCharacterContext(worldId,characterId,query,memoryCharacter):"",tripRows,
+      worldLife&&worldId?worldLife.getCharacterContext(worldId, characterId, query, memoryCharacter):"",tripRows,
     ]);
     const tripNow=Date.now(),trip=tripSnapshot?.[0];
     const tripFact=formatOwnCompletedCoastReceipt({world:{[groupVacationField]:trip?.trip},worldId:String(worldId??""),actorId:String(characterId),
