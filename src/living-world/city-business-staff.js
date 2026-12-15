@@ -303,7 +303,7 @@ export function readSofiaBankAppointment({world,worldId,roster=[],cityMs}){
 export function readSofiaBankAppointmentNews(scope){
  const active=readSofiaBankAppointment(scope);
  const h=scope.world?.city_sofia_bank_handover;
- const ended=h?.worldId===scope.worldId&&time(h.at)&&h.at<=scope.cityMs&&
+ const ended=h&&h.worldId===scope.worldId&&time(h.at)&&h.at<=scope.cityMs&&
   time(h.originalAppointmentAt)&&h.originalAppointmentAt<=h.at;
  const job=active??(ended?{at:h.originalAppointmentAt}:null);
  if(!job)return [];
