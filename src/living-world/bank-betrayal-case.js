@@ -6,6 +6,7 @@ export const bankBetrayalField="city_bank_betrayal_experiment";
 export const bankCaseActions=Object.freeze(["start","legend","answer","talk","audit","wait","reveal","separate","bundle","split","invite","friends","meet","romance","reset"]);
 const investigation=new Set(["talk","audit","wait"]), bids=new Set(["bundle","split"]);
 const epoch=n=>Number.isSafeInteger(n)&&n>=0;
+const paused=(world,worldId)=>world?.city_sofia_bank_handover?.worldId===worldId&&world?.city_sofia_bank_handover?.pauseBetrayal===true;
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(s);
 const placeIds=new Set(["waterfront","waterpier","waterbenches","waterview","waterbeach"]);
 const lera={name:"Валерия Серебрякова",age:25,profession:"Основательница архитектурного бюро",
@@ -18,6 +19,7 @@ const evidence={
 const adult=c=>uuid(c?.id)&&Number.isInteger(Number(c.age))&&Number(c.age)>=18&&Number(c.age)<=120&&
  typeof c.name==="string"&&c.name.trim().length>0&&c.name.trim().length<=80;
 function rowOf(world,worldId,cityMs){
+ if(paused(world,worldId))return null;
  const r=world?.[bankBetrayalField];
  if(r?.version!==1||r.worldId!==worldId||!epoch(cityMs)||!Number.isInteger(r.step)||r.step<1||r.step>10||
   !Array.isArray(r.at)||r.at.length!==r.step||!r.at.every((t,i)=>epoch(t)&&t<=cityMs&&(!i||t>=r.at[i-1])))return null;
@@ -40,6 +42,7 @@ const act=(kind,title,note)=>[button(kind,title,note)];
 const titles=["","Материалы Дарьи","Новость о разорении","Звонок Валерии","Первая улика","Они поделили банк","София сняла маску","Торги закончены","Следующий шаг","На набережной","После встречи"];
 export function readBankBetrayalCase(scope){
  const {world,worldId,cityMs,confirmedLocationId}=scope;
+ if(paused(world,worldId))return {title:"Закрытое дело",text:"Эта экспериментальная ветка пока на паузе. Основная история Новоленда продолжается.",choices:[]};
  const r=rowOf(world,worldId,cityMs);
  if(!r){
   const block=world?.[bankBetrayalField]?"Сохранение дела не прошло проверку.":startBlock(scope);

@@ -301,7 +301,11 @@ export function readSofiaBankAppointment({world,worldId,roster=[],cityMs}){
  return {id:citySofiaId,name:String(sofia.name||"София"),at:title.appointedAt,ownerId:team.ownerId};
 }
 export function readSofiaBankAppointmentNews(scope){
- const job=readSofiaBankAppointment(scope);
+ const active=readSofiaBankAppointment(scope);
+ const h=scope.world?.city_sofia_bank_handover;
+ const ended=h&&h.worldId===scope.worldId&&time(h.at)&&h.at<=scope.cityMs&&
+  time(h.originalAppointmentAt)&&h.originalAppointmentAt<=h.at;
+ const job=active??(ended?{at:h.originalAppointmentAt}:null);
  if(!job)return [];
  return [
   {key:"bank-manager-"+job.at,at:job.at,title:"София назначена управляющей городским банком",
@@ -311,6 +315,9 @@ export function readSofiaBankAppointmentNews(scope){
    title:"Жена миллиардера — новая управляющая. Банк — очередная игрушка для знаменитой жены?",
    text:"Автор колонки задаётся вопросом, почему владелец доверил банк супруге и какие результаты будут у новой управляющей. Это мнение автора: само назначение ничего не доказывает ни о компетентности Софии, ни о будущем банка.",
    topic:"municipal-bank-debate",publication:"Городской взгляд",format:"Мнение"}]:[]),
+  ...(ended?[{key:"bank-handover-"+h.at,at:h.at,title:"София передала управление городским банком",
+   text:"София завершила работу в банке и сосредоточится на своём агентстве «Линия». Текущие дела переданы её заместителю. Собственник банка не меняется.",
+   topic:"municipal-bank-sale",publication:"Городская хроника",format:"Назначение"}]:[]),
  ];
 }
 export function readPublicBusinessOwnership({world,worldId,roster=[],cityMs}){

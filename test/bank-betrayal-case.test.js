@@ -66,3 +66,18 @@ test("Sofia's normal profile and shared-home status restore after reset",async()
  assert.equal(projectCityProfile(profile,{},restored,now).familyStatus,undefined);
  assert.equal(confirmedSharedHome(restored,profile,now),true);
 });
+
+test("a paused experiment cannot advance or project a separation, and the handover stays in Sofia’s career memory",async()=>{
+ const {formatSofiaCareerMemory}=await import("../src/living-world/sofia-career-memory.js");
+ const {readSofiaBankAppointmentNews}=await import("../src/living-world/city-business-staff.js");
+ assert.equal(bankCaseSofiaSeparation({},undefined,cityMs),null);
+ const previouslyStarted=flow([...open,"audit","reveal","separate"]);
+ const handover={...previouslyStarted,city_sofia_bank_handover:{worldId,at:cityMs,originalAppointmentAt:cityMs-60e3,pauseBetrayal:true}};
+ assert.match(readBankBetrayalCase(scope(handover)).text,/на паузе/);
+ assert.equal(applyBankBetrayalCase(scope(handover),"bundle"),null);
+ assert.equal(applyBankBetrayalCase(scope(handover),"start"),null);
+ assert.equal(bankCaseSofiaSeparation(handover,worldId,cityMs),null);
+ assert.deepEqual(readBankBetrayalNews(scope(handover)),[]);
+ assert.match(formatSofiaCareerMemory({...scope(handover),actorId:citySofiaId}),/не наказание и не ссора/);
+ assert.equal(readSofiaBankAppointmentNews(scope(handover)).at(-1).title,"София передала управление городским банком");
+});
