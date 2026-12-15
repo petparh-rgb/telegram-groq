@@ -3700,6 +3700,24 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       }
       if(!journal.length)panel.append(element("p","Операций пока нет.","muted"));
     }else if(commerceView==="case"){
+      const season=s.citySeason;
+      if(season){
+        const episode=season.episode;
+        const row=commerceRow(episode?episode.title:"Истории Новоленда",
+          episode?episode.speaker+" · "+(season.done+1)+" / "+season.total:season.done+" / "+season.total);
+        if(episode){
+          row.append(element("p",episode.text));
+          for(const choice of commerceList(episode.choices))
+            row.append(commerceButton(choice.title,()=>quoteCommerce("city_episode",
+              {episodeId:episode.id,choice:choice.id},choice.title+"? Деньги не списываются."),disabled));
+        }else row.append(element("p",season.finished?"Все эпизоды завершены.":"Следующий эпизод откроется позже по игровому времени."));
+        if(season.last){
+          const last=document.createElement("details");
+          last.append(element("summary","Предыдущий эпизод: "+season.last.title),element("p",season.last.text));
+          row.append(last);
+        }
+        panel.append(row);
+      }
       for(const story of commerceList(s.businessStories)){
         const row=commerceRow(story.title,null);
         row.append(element("p",story.text));
