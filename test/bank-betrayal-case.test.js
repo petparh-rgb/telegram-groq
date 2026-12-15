@@ -33,6 +33,7 @@ for(const route of ["talk","audit","wait"])for(const bid of ["bundle","split"])t
 });
 test("her support arrives before the choice; romance needs his choice after separation and a real player location",()=>{
  const pending=flow([...open,"audit","reveal","separate","split","invite"]);
+ assert.equal(readBankBetrayalCase(scope(pending)).support.age,25);
  assert.equal(applyBankBetrayalCase(scope(pending,"homehall"),"meet"),null);
  assert.equal(applyBankBetrayalCase(scope(pending),"romance"),null);
  const moment=flow(["meet"],pending);
