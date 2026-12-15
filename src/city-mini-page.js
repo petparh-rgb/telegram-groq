@@ -524,7 +524,7 @@ ${cityNightTheme}
   <button id="open-city-social" type="button" class="secondary" aria-haspopup="dialog">Соцсеть</button>
   <button id="open-city-news" type="button" class="secondary" aria-haspopup="dialog">Новости</button>
   <button id="city-wallet-open" class="secondary" type="button" hidden>Игровой банк</button>
-  <button id="city-bank-case-open" class="secondary" type="button" hidden>Закрытое дело</button>
+  <button id="city-bank-case-open" class="secondary" type="button" hidden>Сюжеты</button>
   <button id="city-business-open" class="secondary" type="button" hidden>Бизнес</button>
   <button id="city-car-toggle" class="secondary" aria-expanded="false" aria-controls="city-car-panel">Машина</button>
 </nav>
@@ -3396,7 +3396,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
     packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",cancelled:"Отозван",offered:"Ожидает ответа",accepted:"Принят"};
-  const commerceFailures={bank_case_unavailable:"Этот ход пока недоступен. Обнови дело и проверь условия.",bank_offer_office_only:"Встреча проходит в кабинете Максима в бизнес-центре.",bank_sale_not_yet_open:"Дождись публикации мэрии об условиях и причинах продажи.",bank_talk_to_sofia:"Сначала обсуди покупку с Софией дома.",city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  const commerceFailures={story_choice_unavailable:"Этот вариант уже недоступен. Обнови сюжеты и проверь состояние.",bank_case_unavailable:"Этот ход пока недоступен. Обнови дело и проверь условия.",bank_offer_office_only:"Встреча проходит в кабинете Максима в бизнес-центре.",bank_sale_not_yet_open:"Дождись публикации мэрии об условиях и причинах продажи.",bank_talk_to_sofia:"Сначала обсуди покупку с Софией дома.",city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
   function commerceButton(label,action,disabled=false,cls="secondary"){
     const node=element("button",label,cls);
     node.disabled=Boolean(disabled);
@@ -3654,7 +3654,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     check.replaceChildren();
     check.hidden=!commerceOperation;
     const lock=commerceLock(commerceView==="business"&&businessSceneAllowed()),disabled=lock||Boolean(commerceOperation),s=commerceState;
-    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["business","Бизнес"],["case","Дело"],["requests","Желания"],["projects","Проекты"],["items","Вещи"],["family","Семья"]]){
+    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["business","Бизнес"],["case","Сюжеты"],["requests","Желания"],["projects","Проекты"],["items","Вещи"],["family","Семья"]]){
       if(businessStoryId&&id!=="business")continue;
       const b=commerceButton(label,()=>{commerceView=id;commerceOperation=null;renderCommerce();},commerceBusy);
       b.setAttribute("aria-pressed",String(commerceView===id));nav.append(b);
@@ -3700,6 +3700,17 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       }
       if(!journal.length)panel.append(element("p","Операций пока нет.","muted"));
     }else if(commerceView==="case"){
+      for(const story of commerceList(s.businessStories)){
+        const row=commerceRow(story.title,null);
+        row.append(element("p",story.text));
+        for(const option of commerceList(story.choices)){
+          const amount=option.amount;
+          const title=option.title+(amount?" · "+commerceCredit(amount):"");
+          row.append(commerceButton(title,()=>quoteCommerce("business_story",{kind:option.kind,...(amount?{amount}:{})},
+            option.note+(amount?" С личного счёта Макса спишется "+commerceCredit(amount)+".":""),disabled||!!amount&&amount>s.wallet.balance));
+        }
+        panel.append(row);
+      }
       const file=s.bankBetrayalCase;
       if(!file){panel.append(element("p","Пока нет материалов закрытого дела.","muted"));return;}
       const row=commerceRow(file.title,file.step?"Сцена "+file.step+" · эксперимент":"Отдельная ветка Новоленда");
