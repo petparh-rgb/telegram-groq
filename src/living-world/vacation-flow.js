@@ -6,6 +6,9 @@ import {isPublicMovementLocation,projectWorldLocation} from "../city-world-locat
 import {confirmedSharedHome} from "../shared-home-presence.js";
 import {readPublicGroupPlans} from "../city-group-plans.js";
 import {projectCityPlayerInvitations} from "../city-player-invitations.js";
+import {citySofiaId} from "../city-sofia-wardrobe.js";
+import {cityArtemId,cityVladId,cityDmitryId} from "../city-story-compositions.js";
+import {readSofiaRelationshipTrial} from "./sofia-relationship-trial.js";
 import {financeRoster} from "./finance-player.js";
 import {applyCommerceAction} from "./city-inventory.js";
 import {CITY_COAST_LABEL,CITY_COAST_VOUCHER,CITY_VACATION_DAY,CITY_VACATION_HOME_HOLD} from "./vacation-config.js";
@@ -34,6 +37,37 @@ const readGroup=(world,worldId)=>{
   stamp(row.createdRealAt)&&["scheduled","flying","away","returned"].includes(row.status)?row:null;
 };
 const groupDue=r=>r.arriveCityAt+groupStayMs;
+const coastLoveStories=[
+ {partner:cityArtemId,name:"Артём",hour:6,note:"После вечерней прогулки Артём предложил остаться вдвоём. София сама потянулась за поцелуем; оба подтвердили, что хотят продолжить. Они провели страстную ночь. Софии запомнилось, как спокойно они говорили о желаниях и границах."},
+ {partner:cityVladId,name:"Влад",hour:28,note:"После танца на террасе София сама предложила Владу уединиться. Он ответил, что тоже этого хотел. Их близость была дерзкой и игривой; Софии запомнился их смех после того, как стихла музыка."},
+ {partner:cityDmitryId,name:"Дмитрий",hour:51,note:"Дмитрий дождался, пока София сама позовёт его после позднего ужина. Они открыто сказали, чего хотят друг от друга, и провели страстный вечер вдвоём. Софии запомнилась нежность, с которой он остался рядом после."},
+];
+function ownGroupLoveMemories(row,actorId,cityMs,realMs){
+ if(row?.romancePlan!=="coast-v1"||!stamp(row.arriveCityAt)||!stamp(row.arriveRealAt)||
+   !Array.isArray(row.privateMemories)||row.privateMemories.length>coastLoveStories.length)return [];
+ const seen=new Set(), own=[];
+ for(const m of row.privateMemories){
+  const scene=coastLoveStories.find(v=>v.partner===m?.partnerId);
+  if(!scene||m.id!==row.id+"-"+scene.partner||seen.has(scene.partner)||
+   !row.participantIds.includes(scene.partner)||!row.participantIds.includes(citySofiaId)||
+   !stamp(m.cityMs)||m.cityMs<row.arriveCityAt+scene.hour*3600000||m.cityMs>=groupDue(row)||
+   !stamp(m.realMs)||m.realMs<=row.arriveRealAt)return [];
+  seen.add(scene.partner);
+  if(m.cityMs<=cityMs&&m.realMs<=realMs&&(actorId===citySofiaId||actorId===scene.partner)){
+   own.push(new Date(m.cityMs).toISOString()+" — "+scene.note);
+  }
+ }
+ return own;
+}
+function advanceGroupLoveMemories({row,world,worldId,realMs,cityMs}){
+ if(row.romancePlan!=="coast-v1"||cityMs>=groupDue(row))return row;
+ const partners=readSofiaRelationshipTrial({world,worldId,realMs});
+ if(partners.length!==3||!row.participantIds.includes(citySofiaId)||partners.some(id=>!row.participantIds.includes(id)))return row;
+ const prior=row.privateMemories??[];
+ if(!Array.isArray(prior)||prior.length>3||ownGroupLoveMemories(row,citySofiaId,cityMs,realMs).length!==prior.length)return row;
+ const next=coastLoveStories.find(scene=>cityMs>=row.arriveCityAt+scene.hour*3600000&&!prior.some(m=>m.partnerId===scene.partner));
+ return next?{...row,privateMemories:[...prior,{id:row.id+"-"+next.partner,partnerId:next.partner,cityMs,realMs}]}:row;
+}
 export const hasGroupVacationWork=world=>["scheduled","flying","away"].includes(world?.[groupVacationField]?.status);
 export function advanceGroupVacation({world,worldId,characters,realMs,cityMs,blocked=false,occupiedIds=[]}={}){
  const row=readGroup(world,worldId);
@@ -65,7 +99,11 @@ export function advanceGroupVacation({world,worldId,characters,realMs,cityMs,blo
   for(const id of row.participantIds)next[id]={...people[id],current_activity:"Отдых за городом"};
   return {...world,per_character:next,[groupVacationField]:{...row,status:"away",arriveCityAt:cityMs,arriveRealAt:realMs}};
  }
- if(!stamp(row.arriveCityAt)||!stamp(row.arriveRealAt)||cityMs<groupDue(row)||realMs<=row.arriveRealAt)return world;
+ if(!stamp(row.arriveCityAt)||!stamp(row.arriveRealAt)||realMs<=row.arriveRealAt)return world;
+ if(cityMs<groupDue(row)){
+  const advanced=advanceGroupLoveMemories({row,world,worldId,realMs,cityMs});
+  return advanced===row?world:{...world,[groupVacationField]:advanced};
+ }
  const next={...people},at=new Date(realMs).toISOString();
  for(const c of cast){
   const id=String(c.id), {living_world_vacation_id,...p}=people[id],home=isSofia(c);
@@ -223,8 +261,10 @@ export function formatOwnVacationContext({world,worldId,actorId,cityMs,realMs,ro
   const names=group.participantIds.filter(id=>id!==actorId).map(id=>roster.find(c=>String(c.id)===id)?.name)
     .filter(x=>typeof x==="string"&&x.trim()).map(x=>x.replace(/[\r\n]/gu," ").slice(0,60)).join(", ");
   const phase=stage==="flying"?"Сейчас летишь на побережье.":stage==="away"?"Вы уже прилетели и отдыхаете на побережье.":"Вы уже вернулись с побережья.";
+  const intimate=ownGroupLoveMemories(group,actorId,cityMs,realMs);
   return "ПОДТВЕРЖДЁННАЯ ЛИЧНАЯ ПОЕЗДКА: "+phase+(names?" Твои спутники: "+names+".":"")+
-   " Это личный опыт участников. Не считай, что Макс или другие жители уже знают состав, и не выдумывай разговоры и события.";
+   (intimate.length?" ТВОИ ЛИЧНЫЕ ВОСПОМИНАНИЯ О БЛИЗОСТИ: "+intimate.join(" ")+" Это состоявшиеся эпизоды, не предложения. Если тебя прямо спрашивают и ты решаешь рассказать, говори от первого лица, не добавляя чужих эпизодов.":"")+
+   " Это личный опыт участников. Не считай, что Макс или другие жители уже знают состав или эпизоды. Не рассказывай автоматически и не выдумывай разговоры и события.";
  }
  const rows=readVacations(world,worldId,realMs,cityMs);
  const done=rows?.filter(r=>r.status==="returned"&&r.actorId===actorId).slice(-3);
