@@ -146,7 +146,11 @@ export function readCityBusinesses({world,worldId,playerId,cityMs}){
     nextCloseAt:transferred?null:(e.through+2)*businessDay,transferred,
     recipientId:transferred?e.recipientId??null:null,managerId:transferred?null:e.managerId??null}:null;
   const recovery=offer.id==="bank"?readBankRecovery({world,worldId,cityMs}):null;
-  return {id:offer.id,name:offer.name,locationId:offer.locationId,price:offer.price,details:offer.details,
+  const details=recovery?.absenceLoss&&owned
+   ?offer.details+" Внеплановый расход банка за перенос миграции: "+recovery.absenceLoss.toLocaleString("ru-RU")+
+    " кредитов из резерва. Остаток резерва: "+recovery.recoveryReserve.toLocaleString("ru-RU")+" кредитов. Восстановление продлено на один игровой день."
+   :offer.details;
+  return {id:offer.id,name:offer.name,locationId:offer.locationId,price:offer.price,details,
     dailyProfit:offer.id==="bank"&&recovery?.status!=="operational"?0:offer.turnover-offer.cost,owned,
     ...(recovery?{recovery}:{}),available:!businessAvailability(world,worldId,playerId,offer.id)};
  });
