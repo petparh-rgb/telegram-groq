@@ -381,7 +381,7 @@ def exercise(driver, engine, fixture):
     web.locator("#story-full-toggle").tap()
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
-    expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использована или истекла")
+    expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использован или истёк")
     expect(replayed.locator("#city-shell")).to_be_hidden()
     assert not rc.cookies()
     # Recreate an installed app's cookie jar; a fresh authorized link can be
