@@ -2157,7 +2157,6 @@ export function createWorldLifeSystem({
         sofiaSocialContext,
         sofiaFlirtContext,
         sofiaInterviewMemory,
-        vacationContext,
         venueIncidentContext,
         routineContext || (clock && !cityClockPending(cached.state) ? `Сейчас в городе ${cityTimeAt(clock, Date.now()).toISOString()} (игровое время).` : ""),
         clock ? "Даты записей событий ниже — реальные серверные отметки. Время города и распорядок указаны отдельно." : "",
@@ -2186,6 +2185,7 @@ export function createWorldLifeSystem({
         publicBusinessMemory,
         employerMemory,
         wifeConcern,
+        vacationContext,
       ].filter(Boolean).join("\n");
     } catch (error) {
       logger.warn("Could not load background character life context", {

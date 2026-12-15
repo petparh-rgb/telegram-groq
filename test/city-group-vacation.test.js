@@ -48,3 +48,32 @@ test("group departure never moves only part of the cast or changes a paused city
  assert.equal(step(paused,1),paused);
  assert.equal(step(world,1,{characters:characters.map(c=>c.id==="vlad"?{...c,age:17}:c)}),world);
 });
+
+test("owner-directed private episodes only occur after arrival and stay only with the two participants",async()=>{
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const {cityArtemId,cityVladId,cityDmitryId}=await import("../src/city-story-compositions.js");
+ const ids=[citySofiaId,cityArtemId,cityVladId,cityDmitryId,"max"];
+ const cast=characters.map((c,i)=>({...c,id:ids[i]}));
+ const w=fixture();w.per_character=Object.fromEntries(cast.map(c=>[c.id,{location:"Парк"}]));
+ w[field]={...w[field],participantIds:ids.slice(0,4),romancePlan:"coast-v1"};
+ w.city_sofia_relationship_trial={version:1,worldId,active:true,startedAt:time,partnerIds:ids.slice(1,4)};
+ const run=(world,m)=>step(world,m,{characters:cast});
+ const own=(world,actorId,m)=>formatOwnVacationContext({world,worldId,actorId,cityMs:time+m*min,realMs:time+m*1000,roster:cast});
+ const flying=run(w,1), away=run(flying,91);
+ assert.doesNotMatch(own(away,citySofiaId,91),/ВОСПОМИНАНИЯ О БЛИЗОСТИ/);
+ assert.equal(run(away,450),away);
+ const first=run(away,451);
+ assert.equal(first[field].privateMemories.length,1);
+ assert.match(own(first,citySofiaId,451),/Артём предложил остаться/);
+ assert.match(own(first,cityArtemId,451),/страстную ночь/);
+ assert.doesNotMatch(own(first,cityVladId,451),/страстную ночь/);
+ assert.equal(own(first,"max",451),"");
+ assert.equal(run(first,452),first);
+ const disabled={...first,city_sofia_relationship_trial:{...first.city_sofia_relationship_trial,active:false}};
+ assert.equal(run(disabled,1771),disabled);
+ const second=run(first,1771), third=run(second,3151), returned=run(third,4411);
+ assert.equal(returned[field].status,"returned");
+ assert.equal(returned[field].privateMemories.length,3);
+ assert.match(own(returned,citySofiaId,4411),/Артём предложил.*танца на террасе.*после позднего ужина/);
+ assert.doesNotMatch(own(returned,cityDmitryId,4411),/танца на террасе|страстную ночь/);
+});
