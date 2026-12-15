@@ -34,7 +34,7 @@ import {readCityVenueCondition} from "./city-venue-life.js";
 import {showerRoom,isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {resolveCitySceneOutfits,formatCitySceneOutfits,replyToCitySceneOutfitQuestion} from "./city-scene-outfits.js";
 import {resolveCitySofiaSceneOutfit,formatSofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
-import {currentSceneSnapshot,buildSceneCastGuard,sceneCastInstruction,hasOtherSceneVoice} from "./story-scene-continuity.js";
+import {currentSceneSnapshot,buildSceneCastGuard,sceneCastInstruction,hasOtherSceneVoice,hasUnownedSceneParagraph,sceneVoiceFormat} from "./story-scene-continuity.js";
 import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,verifiedCityCast,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
 import {advanceResidentSocialComments,residentSocialCommentDue} from "./city-resident-comments.js";
 import {isFreshNpcOpening} from "./city-story-archive.js";
@@ -3758,7 +3758,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     { role: "system", content: sceneInstructionContext },
     { role: "system", content: systemPrompt },
     ...messages,
-    { role: "user", content: phaseInstruction + "\nПиши только новый вклад персонажа "+character.name+". Реплики других участников, в том числе уже сохранённые в этом ходу, не являются твоими и не требуют пересказывать их от своего лица." },
+    { role: "user", content: [phaseInstruction,sceneVoiceFormat(character.name,Boolean(story._sceneRosterAuthority&&story.characters.length>1))].filter(Boolean).join("\n") + "\nПиши только новый вклад персонажа "+character.name+". Реплики других участников, в том числе уже сохранённые в этом ходу, не являются твоими и не требуют пересказывать их от своего лица." },
   ];
   let completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
@@ -4027,6 +4027,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const followUpContinuityContext = buildStoryFollowUpContext(history, character, playerName);
   const sceneInstructionContext = [
+    sceneVoiceFormat(character.name,Boolean(story._sceneRosterAuthority&&story.characters.length>1)),
     recentAuthorDirections(history),
     buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction }),
   ].filter(Boolean).join("\n\n");
@@ -5253,6 +5254,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     getStorySummary(story.id),getUserProfile(ctx.from.id),getSceneContinuityState(story.id,ctx.miniStory?persistedUserMessage.id:null),
   ]);
   const confineSceneCast=ctx.miniStory ? buildSceneCastGuard(story.characters,mentionLibrary) : null;
+  const strictSceneVoice=Boolean(confineSceneCast&&story.characters.length>1);
   if(confineSceneCast){
     const authority=sceneCastInstruction(story.characters);
     story._cityCastPlace=[authority,story._cityCastPlace].filter(Boolean).join("\n");
@@ -5485,8 +5487,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
           characters:story.characters,turnId:persistedUserMessage.id});
         const grounded = cityCast ? cityCast.ground(item.character_id,tender) : tender;
         const fallback=sceneCastFallback(acceptedGroupTexts.length);
-        const otherVoices=[playerName,...story.characters.filter(x=>x.id!==item.character_id).map(x=>x.name)];
-        const answer = confineSceneCast ? confineSceneCast(hasOtherSceneVoice(grounded,otherVoices)?fallback:grounded,fallback) : grounded;
+        const otherVoices=[playerName,...story.characters.filter(x=>String(x.id)!==String(item.character_id)).map(x=>x.name)];
+        const answer = confineSceneCast ? confineSceneCast((hasOtherSceneVoice(grounded,otherVoices)||(strictSceneVoice&&hasUnownedSceneParagraph(grounded,character?.name,otherVoices)))?fallback:grounded,fallback) : grounded;
         if (!character || !answer || answer.toUpperCase() === "NONE") {
           throw new Error("Group scene contains a missing character reply");
         }
@@ -5789,16 +5791,19 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       characters:story.characters,turnId:persistedUserMessage.id});
     // A provider safety refusal is not an in-character turn. Regenerate it as
     // a safe, story-native boundary or continuation instead of posting meta text.
-    let finalAnswer = isModelRefusal(cleanedAnswer) ? "" : cleanedAnswer;
+    const mixedVoice=strictSceneVoice&&(hasForeignSpeakerHeading(rawAnswer,character.name,foreignSpeakers)||
+      hasUnownedSceneParagraph(cleanedAnswer,character.name,foreignSpeakers));
+    let finalAnswer = isModelRefusal(cleanedAnswer)||mixedVoice ? "" : cleanedAnswer;
     if (!finalAnswer || finalAnswer.toUpperCase() === "NONE") {
       try {
         const fallback = await generateRequiredCharacterReply(
           character, story, playerName, firstRound,
-          isModelRefusal(cleanedAnswer) ? cleanedAnswer : String(rawAnswer || ""),
+          mixedVoice ? "" : isModelRefusal(cleanedAnswer) ? cleanedAnswer : String(rawAnswer || ""),
           sceneState,
           ctx.chat.id
         );
-        finalAnswer = cleanReply(stripForeignSpeakerLabels(fallback, foreignSpeakers, character.name));
+        finalAnswer = strictSceneVoice&&hasForeignSpeakerHeading(fallback,character.name,foreignSpeakers)
+          ? sceneCastFallback(characterIndex) : cleanReply(stripForeignSpeakerLabels(fallback, foreignSpeakers, character.name));
       } catch (error) {
         if (error?.code === "CONTENT_FILTERED") contentFiltered = true;
         else logSafeError("Final character response fallback failed", error);
@@ -5813,6 +5818,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       });
       continue;
     }
+    if(mixedVoice&&(!finalAnswer||finalAnswer.toUpperCase()==="NONE"))finalAnswer=sceneCastFallback(characterIndex);
     if (!finalAnswer || finalAnswer.toUpperCase() === "NONE" || isModelRefusal(finalAnswer)) {
       if (isModelRefusal(cleanedAnswer) || isModelRefusal(finalAnswer)) {
         finalAnswer = `После короткой паузы прозвучало спокойное предложение: «Давай лучше решим, что делать дальше».`;
@@ -5841,7 +5847,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
     if(cityCast) finalAnswer=cityCast.ground(character.id,finalAnswer);
     if(confineSceneCast){
       const fallback=sceneCastFallback(characterIndex);
-      finalAnswer=confineSceneCast(hasOtherSceneVoice(finalAnswer,foreignSpeakers)?fallback:finalAnswer,fallback);
+      finalAnswer=confineSceneCast((hasOtherSceneVoice(finalAnswer,foreignSpeakers)||(strictSceneVoice&&hasUnownedSceneParagraph(finalAnswer,character.name,foreignSpeakers)))?fallback:finalAnswer,fallback);
     }
     const sameTurnTexts = firstRound.map(item => item.answer).filter(Boolean);
     if (findDeliveryDuplicate(finalAnswer, sameTurnTexts) || hasForeignSpeakerHeading(finalAnswer, character.name, foreignSpeakers)) {

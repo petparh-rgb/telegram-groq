@@ -37,3 +37,15 @@ test("detects another participant speaking inside a contribution",async()=>{
  assert.equal(hasOtherSceneVoice("Дмитрий ответил вчера, что вернётся.",["Дмитрий"]),false);
  assert.equal(hasOtherSceneVoice("София сказала: «Пойдём».",["Дмитрий"]),false);
 });
+
+test("multi-character replies keep speech and named actions anchored to one actor",async()=>{
+ const {hasUnownedSceneParagraph,sceneVoiceFormat}=await import("../src/story-scene-continuity.js");
+ const check=text=>hasUnownedSceneParagraph(text,"София",["Дмитрий","Макс"]);
+ assert.equal(check("Я закрываю книгу.\n\n— Макс, я слушаю."),true);
+ assert.equal(check("София отложила книгу.\n\n— Пойдём, — ответил Дмитрий."),true);
+ assert.equal(check("София отложила книгу.\n\nДмитрий подошёл к окну."),true);
+ assert.equal(check("София отложила книгу.\n\n— Дмитрий, я слушаю."),false);
+ assert.equal(check("«Я слушаю, Дмитрий»."),false);
+ assert.match(sceneVoiceFormat("София",true),/начиная его с имени София/);
+ assert.equal(sceneVoiceFormat("София",false),"");
+});

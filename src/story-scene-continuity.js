@@ -55,3 +55,25 @@ export function hasOtherSceneVoice(text, names=[]) {
     return !/вчера|в прошлый раз|помню,|вспомнил[аи]?,/u.test(line)&&attribution.test(line);
   });
 }
+
+// In multi-character scenes direct speech must be marked and any narration
+// must anchor its subject in the actual speaker. A role label alone is not
+// evidence that an unmarked first-person narrator is that person.
+export function sceneVoiceFormat(name, multiple) {
+  if(!multiple)return "";
+  return "ФОРМАТ РЕПЛИКИ: пиши только за персонажа "+name+
+    ". Каждую строку его прямой речи начинай с «, либо с длинного тире. Действия пиши отдельным абзацем от третьего лица, начиная его с имени "+name+
+    ". Не используй «я» в описании действия, не описывай новые действия других и не вставляй чужую прямую речь. Не добавляй заголовок с именем.";
+}
+
+export function hasUnownedSceneParagraph(text, actor, otherNames=[]) {
+  const name=[canonical(actor),canonical(actor).split(/\s+/u)[0]].filter(Boolean).map(escaped).join("|");
+  if(!name)return true;
+  if(hasOtherSceneVoice(text,otherNames))return true;
+  const own=new RegExp("^(?:"+name+")(?=\\s|[,.:!?—–])","u");
+  const others=otherNames.map(canonical).filter(Boolean).map(escaped).join("|");
+  const otherTag=others?new RegExp("[—–]\\s*(?:(?:сказал[аи]?|ответил[аи]?|спросил[аи]?|произнес(?:ла)?)\\s+(?:"+others+")|(?:"+others+")\\s+(?:сказал[аи]?|ответил[аи]?|спросил[аи]?|произнес(?:ла)?))(?=$|[^\\p{L}\\p{N}_])","u"):null;
+  return String(text??"").split(/\n+/u).map(part=>canonical(part).replace(/^\*{1,2}|\*{1,2}$/gu,"").trim()).filter(Boolean).some(line=>
+    otherTag?.test(line) || (!/^(?:«[^»]+»|"[^"]+"|[—–]\s*\S)/u.test(line)&&!own.test(line))
+  );
+}
