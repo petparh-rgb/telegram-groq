@@ -203,3 +203,19 @@ test("each contextual photo has a distinct file and is picked only for a matchin
  for(const key of ["gym","cafe","restaurant","mesh"])assert.ok(wardrobe.has(sofiaPhotoCopy("sofia-location-"+key).outfitId));
  assert.equal(bytes.size,4);
 });
+
+test("the owner-requested shoreline photo uses ordinary public feed and private asset access", async()=>{
+ const scene="sofia-vacation-beach";
+ const world={city_sofia_photo_posts:{version:1,worldId,startedAt:start,checkedAt:start,
+   posts:[{scene,at:start,realAt:start,arrivalId:null}]}};
+ const post=readCitySocial(params(world)).posts.find(p=>p.scene===scene);
+ assert.equal(post?.title,"У самой воды");
+ assert.equal(post?.characterId,citySofiaId);
+ assert.doesNotMatch(post.text,/Артём|Влад|Дмитрий/u);
+ assert.equal(isCitySocialScene(scene,true),false);
+ assert.ok(!scenes(world,{mature:true}).includes(scene));
+ assert.ok(!scenes({}).includes(scene));
+ const bytes=readFileSync(new URL("../data/city-social-location/sofia-vacation-beach.webp",import.meta.url));
+ const media=await readCitySocialArt(async()=>assert.fail("Bundled beach photo must not read the database"),worldId,scene,false);
+ assert.deepEqual(media?.bytes,bytes);
+});
