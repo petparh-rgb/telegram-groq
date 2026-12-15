@@ -1,3 +1,4 @@
+import {formatSofiaShowContext} from "./novolend-business-stories.js";
 import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {appendCityText,readCityText} from "../city-text-inbox.js";
@@ -132,7 +133,7 @@ export function formatSofiaCareerMemory({world,worldId,actorId,cityMs}){
  const handover=transition?.worldId===worldId&&known(transition,cityMs)&&
   world.city_owned_businesses?.entries?.bank?.managerId!==citySofiaId
    ?"Я передала управление банком. Это спокойное решение, не наказание и не ссора с Максом. Мой вклад в работу команды ценят; теперь я могу сосредоточиться на своей «Линии». Не говори, что мы уже обсуждали передачу лично, если такого разговора ещё не было. Если тема всплывёт, говори тепло, без обиды и упрёков.":null;
- const rows=[handover,dream,pendingCareerReply(career.pending,cityMs),...anchors.map(e=>e.text),agencyContext,...roles,...detail].filter(Boolean);
+ const rows=[handover,formatSofiaShowContext({world,worldId,cityMs}),dream,pendingCareerReply(career.pending,cityMs),...anchors.map(e=>e.text),agencyContext,...roles,...detail].filter(Boolean);
  return rows.length?"МОЯ ПАМЯТЬ О КАРЬЕРЕ (личные подтверждённые факты, отдельно от планов):\n"+
   rows.map(x=>"- "+x).join("\n")+"\nОтвечай от первого лица. Если мы с Максом говорим о делах или о том, как прошёл день, я могу сама упомянуть одно свежее достижение, если ещё не рассказывала. Не додумывай сделки, показы, завершение проектов, чужие слова или реакцию Макса.":"";
 }
