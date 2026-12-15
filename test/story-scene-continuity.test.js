@@ -24,3 +24,16 @@ test("allows the current cast, reported events and mentions in quotes",()=>{
  assert.equal(buildSceneCastGuard([sofia,dmitry,artem],known)("Артём подошёл к окну.","fallback"),"Артём подошёл к окну.");
  assert.match(sceneCastInstruction([sofia,dmitry]),/Макс, София, Дмитрий/);
 });
+
+test("detects an indirect current arrival without suppressing a recollection",()=>{
+ const check=buildSceneCastGuard([sofia,dmitry],known);
+ for(const line of ["В дверях показался Артём.","София заметила Артёма у двери."]) assert.equal(check(line,"fallback"),"fallback");
+ const recall="Вчера София заметила Артёма у двери.";
+ assert.equal(check(recall,"fallback"),recall);
+});
+test("detects another participant speaking inside a contribution",async()=>{
+ const {hasOtherSceneVoice}=await import("../src/story-scene-continuity.js");
+ assert.equal(hasOtherSceneVoice("Дмитрий ответил: «Оставь книгу»",["Дмитрий","Макс"]),true);
+ assert.equal(hasOtherSceneVoice("Дмитрий ответил вчера, что вернётся.",["Дмитрий"]),false);
+ assert.equal(hasOtherSceneVoice("София сказала: «Пойдём».",["Дмитрий"]),false);
+});

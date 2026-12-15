@@ -34,10 +34,13 @@ export function formatPlayerTurnForContext(content = "", { includeDirections = f
   ).join("\n");
 }
 
-export function formatStoryTranscript(messages, characters = [], playerName = "ПОЛЬЗОВАТЕЛЬ") {
+export function formatStoryTranscript(messages, characters = [], playerName = "ПОЛЬЗОВАТЕЛЬ", { includeDirections = false } = {}) {
   const roster = new Map(characters.map((character) => [String(character.id), character]));
   return messages.flatMap((message) => {
     if (message.role === "user") {
+      if (includeDirections) return parsePlayerTurn(message.content).map(({type,text}) =>
+        type==="speech" ? `${playerName} [РЕПЛИКА]: ${text}` : `[СКРЫТАЯ РЕЖИССУРА, НЕ РЕПЛИКА]: ${text}`
+      );
       const spoken = formatPlayerTurnForContext(message.content);
       return spoken ? [`${playerName} [ПОЛЬЗОВАТЕЛЬ]:\n${spoken}`] : [];
     }
@@ -46,6 +49,20 @@ export function formatStoryTranscript(messages, characters = [], playerName = "�
       ? [`${character.name} [ID: ${character.id}]: ${message.content}`]
       : [`НЕОПОЗНАННЫЙ УЧАСТНИК [character_id: ${message.character_id ?? "нет"}]: ${message.content}`];
   }).join("\n");
+}
+
+// Keep recent prior directions out of spoken dialogue. A short "дальше" or a
+// provider timeout must not erase a preceding author instruction.
+export function recentAuthorDirections(history = []) {
+  const turns=history.filter(m=>m.role==="user").slice(0,-1).slice(-8);
+  const items=turns.flatMap(m=>parsePlayerTurn(m.content)
+    .filter(x=>x.type==="direction").map(x=>x.text.slice(0,320))).slice(-4);
+  if(!items.length)return "";
+  return [
+    "ПРЕДЫДУЩИЕ АВТОРСКИЕ РЕМАРКИ ЭТОЙ СЦЕНЫ (от старых к новым, не произнесены):",
+    ...items.map(text=>"[СКРЫТАЯ РЕЖИССУРА]: "+text),
+    "Новая ремарка и фактические события важнее прежних. Не повторяй выполненное и не превращай план в факт. Персонажи не слышали этот текст.",
+  ].join("\n");
 }
 
 function normalizeForRepetition(value) {
