@@ -34,6 +34,7 @@ import {readCityVenueCondition} from "./city-venue-life.js";
 import {showerRoom,isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {resolveCitySceneOutfits,formatCitySceneOutfits,replyToCitySceneOutfitQuestion} from "./city-scene-outfits.js";
 import {resolveCitySofiaSceneOutfit,formatSofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
+import {currentSceneSnapshot,buildSceneCastGuard,sceneCastInstruction} from "./story-scene-continuity.js";
 import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,verifiedCityCast,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
 import {advanceResidentSocialComments,residentSocialCommentDue} from "./city-resident-comments.js";
 import {isFreshNpcOpening} from "./city-story-archive.js";
@@ -2669,14 +2670,24 @@ async function getStorySummary(storyId) {
   };
 }
 
-async function getSceneContinuityState(storyId) {
+const sceneCastFallback=index=>[
+  "«Давай вернёмся к тому, о чём говорили».",
+  "«Так, на чём мы остановились?»",
+  "«Я слушаю. Продолжай».",
+][index%3];
+
+async function getSceneContinuityState(storyId, beforeTurnId = null) {
   try {
-    const rows = await db("story_scene_states", {
-      story_id: `eq.${String(storyId)}`,
-      select: "state",
-      limit: "1",
-    });
-    return String(rows[0]?.state || "");
+    const scope = { story_id: `eq.${String(storyId)}`, limit: "1" };
+    const [rows, previous] = await Promise.all([
+      db("story_scene_states", { ...scope, select: "state,updated_at" }),
+      beforeTurnId == null ? null : db("messages", {
+        ...scope, id: "lt."+String(beforeTurnId), role:"eq.assistant",
+        select:"created_at", order:"created_at.desc,id.desc",
+      }),
+    ]);
+    if(beforeTurnId==null)return String(rows[0]?.state||"");
+    return Array.isArray(previous) ? currentSceneSnapshot(rows[0],previous[0]) : "";
   } catch (error) {
     logSafeError("Scene continuity state load failed", error);
     return "";
@@ -3049,7 +3060,7 @@ ${story.adult_mode ? `
         content:
   "ОБЩЕЕ РЕЗЮМЕ ИСТОРИИ:\n" +
   (storySummary || "История только началась.") +
-  "\n\nАКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + [story._verifiedCityPlace,sceneState || "Снимок ещё не создан; восстанови состояние по хронологии."].filter(Boolean).join("\n") +
+  "\n\nАКТУАЛЬНОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + [story._sceneRosterAuthority,story._verifiedCityPlace,sceneState || "Снимок ещё не создан; восстанови состояние по хронологии."].filter(Boolean).join("\n") +
   "\n\nЛичные воспоминания и секреты персонажей не передаются общему координатору. Каждый персонаж получает только собственную память в отдельном контексте.\n" +
   "\n\nПЕРСОНАЖИ:\n" + roster +
   "\n\nПОСЛЕДНИЕ СОБЫТИЯ:\n" + transcript
@@ -4698,7 +4709,7 @@ async function generateGroupSceneContributions(
 async function verifyGroupSceneContributions(contributions, story, playerName, userText, sceneState, chatId, providerLimits = null) {
   const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), "");
   const spoken = playerSpeechOnly(userText);
-  const currentSceneReference = [story._verifiedCityPlace, sceneState || "", spoken].filter(Boolean).join("\n") || story.scene || "";
+  const currentSceneReference = [story._sceneRosterAuthority,story._verifiedCityPlace, sceneState || "", spoken].filter(Boolean).join("\n") || story.scene || "";
   const referenceText = [
     story.title || "",
     story.scene || "",
@@ -4771,7 +4782,7 @@ async function verifyGroupSceneContributions(contributions, story, playerName, u
         content: [
           "ИМЕНА И ID ПЕРСОНАЖЕЙ:\n" + story.characters.map((character) => character.name + " = " + character.id).join("\n"),
           "ПОСЛЕДНИЙ ХОД (режиссуру персонажи не слышат):\n" + formatPlayerTurnForContext(userText, { includeDirections: true }),
-          "ПОДТВЕРЖДЁННОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + [story._verifiedCityPlace,sceneState || "Нет сохранённого снимка."].filter(Boolean).join("\n"),
+          "ПОДТВЕРЖДЁННОЕ СОСТОЯНИЕ СЦЕНЫ:\n" + [story._sceneRosterAuthority,story._verifiedCityPlace,sceneState || "Нет сохранённого снимка."].filter(Boolean).join("\n"),
           "СОХРАНЁННЫЕ ГЛОБАЛЬНЫЕ ДОГОВОРЁННОСТИ ОТНОШЕНИЙ:\n" + relationshipSettingsContext,
           "СЦЕНА ДЛЯ ПРОВЕРКИ:\n" + JSON.stringify({ contributions }),
         ].join("\n\n"),
@@ -5154,6 +5165,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   delete story._verifiedSceneOutfits;
   delete story._outfitQuestion;
   delete story._cityCastPlace;
+  delete story._sceneRosterAuthority;
   let cityCast;
   if(ctx.miniStory&&story.world_id&&ctx.sceneOutfitView){
     try{
@@ -5232,8 +5244,14 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   }
   const [mentionLibrary,summaryData,userProfile,sceneState]=await Promise.all([
     db("characters",{select:"id,name",order:"created_at.desc",limit:"100"}),
-    getStorySummary(story.id),getUserProfile(ctx.from.id),getSceneContinuityState(story.id),
+    getStorySummary(story.id),getUserProfile(ctx.from.id),getSceneContinuityState(story.id,ctx.miniStory?persistedUserMessage.id:null),
   ]);
+  const confineSceneCast=ctx.miniStory ? buildSceneCastGuard(story.characters,mentionLibrary) : null;
+  if(confineSceneCast){
+    const authority=sceneCastInstruction(story.characters);
+    story._cityCastPlace=[authority,story._cityCastPlace].filter(Boolean).join("\n");
+    story._sceneRosterAuthority=authority;
+  }
   const mentionResolution = resolveCharacterMentions(text, [...story.characters, ...mentionLibrary]);
   const mentionContext = formatCharacterMentionContext(mentionResolution);
   const generationText = mentionContext ? text + "\n\n" + mentionContext : text;
@@ -5459,7 +5477,8 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         const character = respondingCharacters.find((entry) => String(entry.id) === String(item.character_id));
         const tender = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:spoken,characterId:item.character_id,
           characters:story.characters,turnId:persistedUserMessage.id});
-        const answer = cityCast ? cityCast.ground(item.character_id,tender) : tender;
+        const grounded = cityCast ? cityCast.ground(item.character_id,tender) : tender;
+        const answer = confineSceneCast ? confineSceneCast(grounded,sceneCastFallback(acceptedGroupTexts.length)) : grounded;
         if (!character || !answer || answer.toUpperCase() === "NONE") {
           throw new Error("Group scene contains a missing character reply");
         }
@@ -5812,6 +5831,7 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       continue;
     }
     if(cityCast) finalAnswer=cityCast.ground(character.id,finalAnswer);
+    if(confineSceneCast)finalAnswer=confineSceneCast(finalAnswer,sceneCastFallback(characterIndex));
     const sameTurnTexts = firstRound.map(item => item.answer).filter(Boolean);
     if (findDeliveryDuplicate(finalAnswer, sameTurnTexts) || hasForeignSpeakerHeading(finalAnswer, character.name, foreignSpeakers)) {
       missingCharacters.push(character);
