@@ -8,7 +8,7 @@ const investigation=new Set(["talk","audit","wait"]), bids=new Set(["bundle","sp
 const epoch=n=>Number.isSafeInteger(n)&&n>=0;
 const uuid=s=>typeof s==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(s);
 const placeIds=new Set(["waterfront","waterpier","waterbenches","waterview","waterbeach"]);
-const lera={name:"Валерия Серебрякова",age:29,profession:"Основательница архитектурного бюро",
+const lera={name:"Валерия Серебрякова",age:25,profession:"Основательница архитектурного бюро",
  note:"Макс когда-то поручился за её первый большой проект, когда студия осталась без заказов. Она открыла своё бюро и выкупила долг. Появляется не из чувства долга: хочет узнать, как он на самом деле, и помочь тем, что умеет."};
 const evidence={
  talk:["София сама назвала получателя и признала, что знала о фиктивном проекте.","После разговора посредник отменил встречу с Дарьей; признание ещё нужно подтвердить."],
