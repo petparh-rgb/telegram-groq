@@ -11,7 +11,7 @@ const outfit=(mature,topic,title,text,look,locations)=>Object.freeze({mature,top
 const savedLook=(mature,topic,title,text,look)=>Object.freeze({mature,topic,title,text,look:"wardrobe-"+look,editorial:true});
 const locationPhoto=(mature,topic,title,text,media,locations,outfitId=null)=>Object.freeze({mature,topic,title,text,media,outfitId,locations:Object.freeze(locations)});
 const photos=Object.freeze({
- "sofia-vacation-beach":Object.freeze({mature:false,topic:"waterfront",title:"У самой воды",text:"Сняла сандалии ещё у тропинки. Дальше только тёплый песок, ветер и море.",editorial:true,media:"sofia-vacation-beach"}),
+ "sofia-vacation-beach":Object.freeze({mature:false,topic:"waterfront",title:"У самой воды",text:"Сняла сандалии ещё у тропинки. Дальше только тёплый песок, ветер и море.",editorial:true}),
  "sofia-location-gym":locationPhoto(false,"gym","Между подходами","Моя любимая часть тренировки: когда подход закончился, а следующий ещё не начался.","gym",["gym","gymweights"],"v2-sport-black"),
  "sofia-location-cafe":locationPhoto(false,"cafe","Серый и кофе","Серая погода, серый комплект. Хорошо, что кофе хотя бы не серый.","cafe",["cafe","cafehall","cafecounter","cafewindow"],"v2-everyday-grey-terrace"),
  "sofia-location-park":locationPhoto(false,"park","Ещё один круг","Собиралась только забрать кофе. В итоге обошла парк, пока он не остыл.","park",["park","parkmain","parkalley","parkpond"]),
@@ -57,6 +57,7 @@ export const sofiaPhotoLook=scene=>isSofiaPhotoWardrobeScene(scene)?photos[scene
 export const sofiaPhotoCopy=scene=>Object.hasOwn(photos,scene)?photos[scene]:null;
 const draftKeys=Object.keys(photos).filter(key=>photos[key].draft);
 const archiveLocationMedia=Object.freeze({
+ "sofia-vacation-beach":"sofia-vacation-beach",
  "sofia-photo-denim":"archive-denim",
  "sofia-photo-floral":"archive-floral",
  "sofia-photo-reading":"archive-reading",
