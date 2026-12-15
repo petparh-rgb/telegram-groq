@@ -1,3 +1,4 @@
+import {bankCaseSofiaSeparation,formatBankCaseSofiaContext} from "./living-world/bank-betrayal-case.js";
 import {formatOwnSofiaRelationshipTrial,readSofiaRelationshipTrial} from "./living-world/sofia-relationship-trial.js";
 import {formatSofiaSpouseReactionMemory} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,sofiaPhoneUpdateField} from "./living-world/sofia-phone-updates.js";
@@ -1324,7 +1325,7 @@ export function createWorldLifeSystem({
           sofiaUpdate.location = "";
         }
       }
-      const morningSofia = sofia && isSofiaHomeMorning(sofia, new Date(cityNow)) ? sofia : null;
+      const morningSofia = sofia && !bankCaseSofiaSeparation(storedPreviousState,worldId,cityNow) && isSofiaHomeMorning(sofia, new Date(cityNow)) ? sofia : null;
       const morningSofiaId = morningSofia ? String(morningSofia.id) : null;
       const homeReported = morningSofiaId && /^дома?$/iu.test(sofiaUpdate?.location?.trim()||"")&&
         !sofiaUpdate.public_location_id&&!sofiaUpdate.private_zone_id;
@@ -2131,7 +2132,7 @@ export function createWorldLifeSystem({
       const employerMemory=formatOwnEmployerMemory({world:cached.state,worldId:key,actorId,roster:neighborhoodRoster,cityMs:replyCityMs});
       const bankScope={world:cached.state,worldId:key,actorId,cityMs:replyCityMs};
       const civicBankContext=formatMunicipalBankContext(bankScope);
-      const wifeConcern=[formatSofiaMunicipalConcern(bankScope),formatSofiaSpouseReactionMemory(bankScope)].filter(Boolean).join("\n");
+      const wifeConcern=formatBankCaseSofiaContext(bankScope)||[formatSofiaMunicipalConcern(bankScope),formatSofiaSpouseReactionMemory(bankScope)].filter(Boolean).join("\n");
       const publicBusinessMemory=formatPublicBusinessOwnership({world:cached.state,worldId:key,roster:neighborhoodRoster,cityMs:replyCityMs});
       const sofiaCareerMemory=formatSofiaCareerMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const sofiaInterviewMemory=formatSofiaInterviewMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});

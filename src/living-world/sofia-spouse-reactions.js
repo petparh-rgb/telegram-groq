@@ -1,3 +1,4 @@
+import {bankCaseSofiaSeparation} from "./bank-betrayal-case.js";
 import {createHash} from "node:crypto";
 import {cityClockPending,readCityClock} from "../city-clock.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
@@ -26,7 +27,7 @@ function ledger(world,worldId){
     r.sharedAt!=null&&(!stamp(r.sharedAt)||!["call","home"].includes(r.channel))))return null;
  return raw.items;
 }
-const readiness=({world,cityMs})=>stamp(cityMs)&&Boolean(readCityClock(world?.city_clock))&&
+const readiness=({world,worldId,cityMs})=>!bankCaseSofiaSeparation(world,worldId,cityMs)&&stamp(cityMs)&&Boolean(readCityClock(world?.city_clock))&&
  !readCityClock(world.city_clock).paused&&world.city_clock?.manualPause!==true&&!cityClockPending(world)&&!world.pending_incoming_call&&
  !world.per_character?.[citySofiaId]?.living_world_vacation_id;
 export function isSofiaBankRefusal(value,{direct=false}={}){

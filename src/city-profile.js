@@ -1,3 +1,5 @@
+import {bankBetrayalField,bankCaseSofiaSeparation} from "./living-world/bank-betrayal-case.js";
+import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {readDesire} from "./character-desire.js";
 import {projectClubIntoxication,nightClubDesire} from "./night-club.js";
 import {cityTimeAt} from "./city-clock.js";
@@ -22,6 +24,7 @@ export function projectCityProfile(person,relation,state,now=new Date()){
     mood:fresh?text(state?.world_state?.per_character?.[String(person?.id)]?.current_mood,160):null,
     trust:metric(relation?.trust),affection:metric(relation?.affection),tension:metric(relation?.tension),
     desire:readDesire(world?.character_desire?.[id]),
+    ...(id===citySofiaId&&bankCaseSofiaSeparation(world,state?.world_id??world?.[bankBetrayalField]?.worldId,cityNow.getTime())?{familyStatus:"separated"}:{}),
     ...(intoxication?{intoxication:intoxication.level}:{}),
     ...(club.nightClubEffect?{clubEffect:true}:{}),
   };
@@ -32,6 +35,7 @@ export function sanitizeCityProfile(profile){
     profession:text(profile?.profession,180),personality:text(profile?.personality,2000),mood:text(profile?.mood,160),
     trust:metric(profile?.trust),affection:metric(profile?.affection),tension:metric(profile?.tension),
     desire:readDesire(profile?.desire),
+    ...(profile?.familyStatus==="separated"?{familyStatus:"separated"}:{}),
     ...(Number.isInteger(profile?.intoxication)&&profile.intoxication>=0&&profile.intoxication<=100?{intoxication:profile.intoxication}:{}),
     ...(profile?.clubEffect===true?{clubEffect:true}:{}),
   };

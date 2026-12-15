@@ -1,3 +1,5 @@
+import {cityLeraPortraitPath} from "../city-civic-art.js";
+import {applyBankBetrayalCase,bankCaseActions,readBankBetrayalCase} from "./bank-betrayal-case.js";
 import {applyGranovBusinessOffer,readGranovBusinessOffer} from "./granov-patron.js";
 import {bankPurchaseStoryBlock,bankStoryVisibility,publishBankPublicResponse} from "./bank-story-rollout.js";
 import {attachBankRecovery,cityBankRecoveryCapital,readBankRecovery} from "./bank-recovery.js";
@@ -36,7 +38,7 @@ const hex=v=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const integer=v=>Number.isSafeInteger(v)&&v>=0;
 const fields=Object.freeze({
  chat_transfer:["recipientId","amount","requestId"], chat_gift:["recipientId","sku","amount","requestId"], chat_decline:["recipientId","requestId"],
- granov_bank_offer:["kind"], buy_business:["listingId","price"], bank_investment:["amount","saleReceiptId"], bank_public_statement:["kind"], business_staff:["listingId","kind","recipientId"], business_role:["listingId","kind","recipientId"],
+ bank_betrayal_case:["kind"], granov_bank_offer:["kind"], buy_business:["listingId","price"], bank_investment:["amount","saleReceiptId"], bank_public_statement:["kind"], business_staff:["listingId","kind","recipientId"], business_role:["listingId","kind","recipientId"],
  imba:[], transfer:["recipientId","amount"], buy:["storeId","lines","assetId"], pay_request:["requestId","decision"], fund_project:["requestId","decision","amount"], promise:["requestId"],
  family_card:["enabled","dailyLimit","monthlyAllowance","expectedBankRevision"],
  item:["kind","itemId","orderId","giftId","recipientId","quantity","conversationType","conversationId"],
@@ -65,6 +67,7 @@ export function parseCommercePhoneAction(body){
  case "business_role":
   if(!key(p.listingId)||!["gift","assign","remove"].includes(p.kind)||
      (p.kind==="remove"?p.recipientId!==undefined:!key(p.recipientId)))return null;break;
+ case "bank_betrayal_case":if(!bankCaseActions.includes(p.kind))return null;break;
  case "granov_bank_offer":if(!["meet","decline","documents"].includes(p.kind))return null;break;
  case "bank_public_statement":if(!["pending","purchased"].includes(p.kind))return null;break;
  case "bank_investment":if(!hex(p.saleReceiptId)||p.amount!==cityBankRecoveryCapital)return null;break;
@@ -118,6 +121,8 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
  const portfolio=activateMaxBusinessCenter({...s,world});
  const residence=readResidenceView({...common,previous:world.living_world_private_residences,commerce:world.living_world_city_inventory});
  if(!wallet||!inventory||!residence)return null;
+ const caseView=readBankBetrayalCase({...s,world,confirmedLocationId});
+ if(caseView?.support)caseView.support.portrait=cityLeraPortraitPath;
  return {revision:s.revision,currency:"city_credits",playerId:s.playerId,locationId:confirmedLocationId??null,wallet,inventory,residence,
   family:readFamilyBank({...common,previous:world.living_world_family_bank}),
   businesses:readCityBusinesses({...s,world:portfolio}).map(item=>{
@@ -132,6 +137,7 @@ export function readCommercePhone({world,worldId,characters,cityMs,realMs,confir
   }),
   sofiaStaffActivity:readStaffHistory({world,worldId,actorId:citySofiaId,cityMs}).slice(-5),
   municipalBudget:readMunicipalBankBudget({world,worldId,cityMs}),
+  bankBetrayalCase:caseView,
   bankInvitation:readGranovBusinessOffer({world,worldId,cityMs}),
   businessPeople:s.characters.filter(c=>businessRecipient(c,s.playerId)).map(c=>({id:String(c.id),name:String(c.name).slice(0,80)})),
   civicInstitutions:readCivicInstitutions({world,worldId,cityMs}),
@@ -157,6 +163,10 @@ export function applyCommercePhoneAction({world,worldId,characters,cityMs,realMs
  if(a.revision!==s.revision)return fail("stale_revision");
  if(isBusinessCommerceAction(a.action)&&!isSharedHomeLocation(confirmedLocationId))return fail("business_home_only");
  if(isBusinessCommerceAction(a.action)&&a.payload.listingId==="business-center")world=activateMaxBusinessCenter({...s,world});
+ if(a.action==="bank_betrayal_case"){
+  const result=applyBankBetrayalCase({...s,world,confirmedLocationId},a.payload.kind);
+  return result?{ok:true,world:{...result,living_world_phone_revision:s.revision+1},revision:s.revision+1}:fail("bank_case_unavailable");
+ }
  const p=a.payload,actorId=s.playerId,source="worldlife:"+worldId+":phone:"+(s.revision+1);
  const economy=world.living_world_city_economy,commerce=world.living_world_city_inventory,requests=world.living_world_family_requests;
  const wallet=readPlayerWallet({...s,previous:economy});

@@ -1,3 +1,4 @@
+import {bankBetrayalField,bankCaseSofiaSeparation} from "./living-world/bank-betrayal-case.js";
 import {currentPlacePhrase,currentPlaceInstruction} from "./city-dialogue-location.js";
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
 import { cityPlaceIdentity, isSharedHomeLocation, isStripClubArea } from "./city-navigation.js";
@@ -22,11 +23,16 @@ export function sharedHomeAt(character, update, previous, at) {
   if (update.public_location_id || update.private_zone_id) return null;
   return /^(дома?|home)$/iu.test(String(update.location || "").trim()) ? at : null;
 }
+function separatedHome(row,now){
+  const world=row?.world_state;
+  return Boolean(world?.[bankBetrayalField]&&bankCaseSofiaSeparation(world,row.world_id??world[bankBetrayalField].worldId,
+    cityTimeAt(readCityClock(world.city_clock),now.getTime()).getTime()));
+}
 function scheduledSharedHome(row, character, now) {
-  return isSofiaHomeMorning(character, cityTimeAt(readCityClock(row?.world_state?.city_clock), now.getTime()));
+  return !separatedHome(row,now)&&isSofiaHomeMorning(character, cityTimeAt(readCityClock(row?.world_state?.city_clock), now.getTime()));
 }
 export function confirmedSharedHome(row, character, now = new Date()) {
-  if (!isSofia(character)) return false;
+  if (!isSofia(character)||separatedHome(row,now)) return false;
   const person = row?.world_state?.per_character?.[String(character.id)];
   if (person?.public_location_id || person?.living_world_trip_id || person?.living_world_vacation_id) return false;
   const room = readConfirmedPrivatePosition(person, now);

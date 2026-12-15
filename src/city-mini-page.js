@@ -1,4 +1,4 @@
-import {cityCivicArt} from "./city-civic-art.js";
+import {cityCivicArt,cityLeraPortraitPath} from "./city-civic-art.js";
 import {readCityPairInput} from "./city-web-install.js";
 import {cityCastFloorCalibrations,cityCastHeightRatios,cityStandingScale,cityArchitecturalFloorReferences,projectCityArchitecturalFloor} from "./city-cast-placement.js";
 import {chooseSofiaLivingComposition,sofiaLivingLooks,sofiaLivingRoom} from "./city-sofia-living-looks.js";
@@ -524,6 +524,7 @@ ${cityNightTheme}
   <button id="open-city-social" type="button" class="secondary" aria-haspopup="dialog">Соцсеть</button>
   <button id="open-city-news" type="button" class="secondary" aria-haspopup="dialog">Новости</button>
   <button id="city-wallet-open" class="secondary" type="button" hidden>Игровой банк</button>
+  <button id="city-bank-case-open" class="secondary" type="button" hidden>Закрытое дело</button>
   <button id="city-business-open" class="secondary" type="button" hidden>Бизнес</button>
   <button id="city-car-toggle" class="secondary" aria-expanded="false" aria-controls="city-car-panel">Машина</button>
 </nav>
@@ -1960,7 +1961,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }
     drawNode(center.x,center.y,focus.name,true);
     if(!related.length)details.append(element("p","Сохранённых связей с другими персонажами пока нет.","muted"));
-    if(focus.name.trim().toLocaleLowerCase("ru-RU")==="софия")details.append(element("p","София и Макс — супруги по умолчанию.","entry"));
+    if(focus.name.trim().toLocaleLowerCase("ru-RU")==="софия")details.append(element("p",focus.profile?.familyStatus==="separated"?"София и Макс расстались.":"София и Макс — супруги.","entry"));
     if(related.length>visible.length)details.append(element("p","На схеме первые 10 связей. Ниже — все сохранённые направления.","muted"));
     for(const person of related){
       for(const edge of edges.filter(e=>e.fromId===focus.characterId&&e.toId===person.characterId||e.toId===focus.characterId&&e.fromId===person.characterId)){
@@ -2104,8 +2105,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     renderProfileInvitation(person);
     byId("profile-age").textContent=profile.age==null?"Не указан":String(profile.age);
     byId("profile-profession").textContent=profile.profession||"Не указана";
-    const address=person.cityAddresses;
-    byId("profile-home-address").textContent=address?.home?.label||"Не назначено";
+    const separated=profile.familyStatus==="separated",address=separated?{...person.cityAddresses,home:null}:person.cityAddresses;
+    byId("profile-home-address").textContent=separated?"Съехала из общего дома":address?.home?.label||"Не назначено";
     byId("profile-home-id").textContent=address?.home?.unitId?"ID жилья: "+address.home.unitId+" · здание: "+address.home.buildingId:"";
     byId("profile-home-rooms").hidden=!address?.home?.roomIds?.length;
     byId("profile-home-room-ids").textContent=address?.home?.roomIds?.join(", ")||"";
@@ -2114,6 +2115,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     byId("profile-personality").textContent=profile.personality||"Не указан";
     byId("profile-mood").textContent=profile.mood||"Нет свежих данных";
     const metrics=byId("profile-metrics");metrics.replaceChildren();
+    if(separated)metrics.append(element("p","София больше не жена Макса.","entry"));
     for(const [key,label] of [["trust","Доверие"],["affection","Симпатия"],["tension","Напряжение"]]){
       const value=profile[key],valid=typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=100;
       const row=element("div","","profile-fact"),caption=element("div","","metric-caption");
@@ -2481,7 +2483,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       ? "Рядом по отметкам: " + status.nearby.join(", ") : "Нет подтверждённых отметок о том, кто рядом";
   }
   function render() {
-    for(const id of ["city-wallet-open","settings-bank-open","city-business-open"])byId(id).hidden=data?.commerceAvailable!==true&&!commerceState;
+    for(const id of ["city-wallet-open","settings-bank-open","city-business-open","city-bank-case-open"])byId(id).hidden=data?.commerceAvailable!==true&&!commerceState;
     byId("city-web-pair-settings").hidden=webSurface||data?.webAvailable!==true;
     renderClock();renderCityVisual();renderSofiaStatus();renderPlayerInvitations();
     const pop=data?.backgroundPopulation,bg=byId("city-background-population");
@@ -2961,7 +2963,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const focused=activeTab==="phone-tab"&&Boolean(phoneData?.live.some(c=>c.status==="active"));
     byId("screen-header").hidden=activeTab==="phone-tab";byId("status").hidden=activeTab==="phone-tab";
     byId("city-simulation-status").setAttribute("data-phone-page",String(activeTab==="phone-tab"));
-    if(data?.commerceAvailable===true)for(const id of ["city-wallet-open","settings-bank-open","city-business-open"])byId(id).hidden=false;
+    if(data?.commerceAvailable===true)for(const id of ["city-wallet-open","settings-bank-open","city-business-open","city-bank-case-open"])byId(id).hidden=false;
     if(focused){
       updateCallDuration();
       if(callTimer===null&&typeof window.setInterval==="function")callTimer=window.setInterval(updateCallDuration,1000);
@@ -3394,7 +3396,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const commerceStoreLabel=id=>id===commerceState?.locationId?"Здесь: "+(data?.locations?.find(l=>l.id===id)?.name||"текущая локация"):commerceStores[id]||"Городская точка";
   const commerceStatuses={pending:"Ожидает решения",expired:"Истёк",paid:"Оплачен",declined:"Отклонён",
     packing:"Собирается",in_transit:"В пути",ready:"Готов к получению",received:"Получен",cancelled:"Отозван",offered:"Ожидает ответа",accepted:"Принят"};
-  const commerceFailures={bank_offer_office_only:"Встреча проходит в кабинете Максима в бизнес-центре.",bank_sale_not_yet_open:"Дождись публикации мэрии об условиях и причинах продажи.",bank_talk_to_sofia:"Сначала обсуди покупку с Софией дома.",city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
+  const commerceFailures={bank_case_unavailable:"Этот ход пока недоступен. Обнови дело и проверь условия.",bank_offer_office_only:"Встреча проходит в кабинете Максима в бизнес-центре.",bank_sale_not_yet_open:"Дождись публикации мэрии об условиях и причинах продажи.",bank_talk_to_sofia:"Сначала обсуди покупку с Софией дома.",city_sponsorship_suspended:"Новые взносы Макса в муниципальные проекты приостановлены.",business_home_only:"Управление бизнесом доступно только дома.",business_unavailable:"Бизнес или кадровое действие сейчас недоступны.",business_owned:"Этот бизнес уже принадлежит Максу.",gift_recipient_not_here:"Для передачи ключей получатель должен быть здесь.",car_gift_unavailable:"Машина занята, уже предложена или больше не принадлежит Максу.",stale_revision:"Данные изменились. Проверь баланс и операцию ещё раз.",world_busy:"Покупки недоступны во время истории, звонка или перемотки.",write_not_confirmed:"Запись не подтверждена. Проверь журнал перед повтором.",insufficient_funds:"Не хватает игровых денег.",price_or_availability_changed:"Цена или доступность изменились.",request_unavailable:"Этот запрос уже закрыт или истёк.",requester_not_present:"Получатель больше не находится в этой локации.",invalid_cart:"Проверь товары, количество и магазин.",participant_unavailable:"Получатель сейчас недоступен."};
   function commerceButton(label,action,disabled=false,cls="secondary"){
     const node=element("button",label,cls);
     node.disabled=Boolean(disabled);
@@ -3569,7 +3571,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     const occupied=phoneData?.live.some(x=>x.status==="active"||x.status==="ringing");
     byId("commerce-panel").hidden=!commerceState||Boolean(occupied);
     const available=data?.commerceAvailable===true||Boolean(commerceState);
-    for(const id of ["city-wallet-open","settings-bank-open","city-business-open"])byId(id).hidden=!available;
+    for(const id of ["city-wallet-open","settings-bank-open","city-business-open","city-bank-case-open"])byId(id).hidden=!available;
     byId("city-bank-status").textContent=occupied?"Банк недоступен во время звонка.":!commerceState?"Игровой банк временно недоступен.":"";
     byId("commerce-body").hidden=!commerceOpen;
     byId("commerce-toggle").setAttribute("aria-expanded",String(commerceOpen));
@@ -3652,7 +3654,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     check.replaceChildren();
     check.hidden=!commerceOperation;
     const lock=commerceLock(commerceView==="business"&&businessSceneAllowed()),disabled=lock||Boolean(commerceOperation),s=commerceState;
-    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["business","Бизнес"],["requests","Желания"],["projects","Проекты"],["items","Вещи"],["family","Семья"]]){
+    for(const [id,label] of [["bank","Банк"],["shop","Магазины"],["business","Бизнес"],["case","Дело"],["requests","Желания"],["projects","Проекты"],["items","Вещи"],["family","Семья"]]){
       if(businessStoryId&&id!=="business")continue;
       const b=commerceButton(label,()=>{commerceView=id;commerceOperation=null;renderCommerce();},commerceBusy);
       b.setAttribute("aria-pressed",String(commerceView===id));nav.append(b);
@@ -3697,6 +3699,32 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         panel.append(receipt);
       }
       if(!journal.length)panel.append(element("p","Операций пока нет.","muted"));
+    }else if(commerceView==="case"){
+      const file=s.bankBetrayalCase;
+      if(!file){panel.append(element("p","Пока нет материалов закрытого дела.","muted"));return;}
+      const row=commerceRow(file.title,file.step?"Сцена "+file.step+" · эксперимент":"Отдельная ветка Новоленда");
+      row.append(element("p",file.text));
+      if(file.finding)row.append(element("p","Установлено следствием: "+file.finding));
+      if(file.sofia)row.append(element("p","София: "+file.sofia));
+      if(file.support){
+        const person=file.support;
+        row.append(element("p",person.name+", "+person.age+" · "+person.profession));
+        if(person.portrait===${JSON.stringify(cityLeraPortraitPath)}){
+          const portrait=document.createElement("img");
+          portrait.src=person.portrait;portrait.alt="Валерия Серебрякова";portrait.loading="lazy";
+          portrait.style.cssText="display:block;width:min(100%,220px);height:auto;margin:8px 0;border-radius:12px";
+          row.append(portrait);
+        }
+        row.append(element("p",person.note,"muted"));
+        if(person.relationship)row.append(element("p",person.relationship==="romance"?"Начало отношений":"Дружба"));
+      }
+      for(const choice of commerceList(file.choices)){
+        const controls=element("div","","commerce-field");
+        controls.append(commerceButton(choice.title,()=>quoteCommerce("bank_betrayal_case",{kind:choice.kind},choice.note||choice.title+"?"),disabled||!choice.available));
+        if(choice.note)controls.append(element("small",choice.note,"muted"));
+        row.append(controls);
+      }
+      panel.append(row);
     }else if(commerceView==="business"){
       const businessDisabled=disabled||!businessAtHome();
       if(!businessAtHome())panel.append(element("p","Покупки, подарки и кадровые решения доступны только дома.","muted"));
@@ -4043,6 +4071,9 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     commerceView="business";commerceOpen=true;commerceOperation=null;
     return selectTab("bank-tab");
   }
+  byId("city-bank-case-open").addEventListener("click",()=>{
+    businessStoryId=null;bankBack="map-tab";commerceView="case";commerceOpen=true;commerceOperation=null;void selectTab("bank-tab");
+  });
   byId("city-business-open").addEventListener("click",()=>void openCityBusiness());
   byId("story-business-phone").addEventListener("click",()=>{
     if(transcriptData?.active&&cityHomeForBusiness(transcriptData?.stage?.id)&&!transcriptData?.blocked&&
