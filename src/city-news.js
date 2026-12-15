@@ -1,3 +1,4 @@
+import {readSeasonNews} from "./living-world/novolend-season.js";
 import {readBusinessStoryNews} from "./living-world/novolend-business-stories.js";
 import {readBankBetrayalNews} from "./living-world/bank-betrayal-case.js";
 import {readMunicipalBankNews} from "./living-world/municipal-bank-sale.js";
@@ -53,6 +54,8 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
  for(const entry of readCityVenueIncidentNews({world,worldId,cityMs}))push(entry.key,entry.at,[entry.title,entry.text],entry.discussionTopic,undefined,entry.illustration);
  for(const event of [...readSofiaCareerNews({world,worldId,cityMs}),...readSofiaAgencyMilestoneNews({world,worldId,cityMs})])
    push(event.key,event.at,[event.title,event.text],"city",undefined,"sofia");
+ for(const event of readSeasonNews({world,worldId,cityMs}))
+   push(event.key,event.at,[event.title,event.text],event.topic,event.byline,undefined,undefined,event.publication);
  for(const event of readBusinessStoryNews({world,worldId,cityMs}))
    push(event.key,event.at,[event.title,event.text],event.topic,event.byline,undefined,undefined,event.publication);
  for(const event of readBankBetrayalNews({world,worldId,cityMs}))

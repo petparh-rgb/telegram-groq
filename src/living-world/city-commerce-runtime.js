@@ -1,3 +1,4 @@
+import {seasonField} from "./novolend-season.js";
 import {businessStoriesField} from "./novolend-business-stories.js";
 import {bankBetrayalField} from "./bank-betrayal-case.js";
 import {isDeepStrictEqual} from "node:util";
@@ -55,6 +56,7 @@ export function createCityCommerceRuntime({
             !isDeepStrictEqual(committed.world_state?.[key],result.world[key]))||
           ["buy_business","business_role","business_staff","bank_investment","bank_public_statement"].includes(action.action)&&["city_municipal_bank","city_business_staff","city_owned_businesses","city_sofia_career","city_sofia_career_memory","city_text_inbox","living_world_city_economy"].some(key=>
             !isDeepStrictEqual(committed.world_state?.[key],result.world[key]))||
+          action.action==="city_episode"&&!isDeepStrictEqual(committed.world_state?.[seasonField],result.world[seasonField])||
           action.action==="business_story"&&[businessStoriesField,"living_world_city_economy"].some(key=>!isDeepStrictEqual(committed.world_state?.[key],result.world[key]))||
           action.action==="bank_betrayal_case"&&!isDeepStrictEqual(committed.world_state?.[bankBetrayalField],result.world[bankBetrayalField])||
           action.action==="granov_bank_offer"&&!isDeepStrictEqual(committed.world_state?.city_granov_business_offer,result.world.city_granov_business_offer)||
