@@ -24,6 +24,61 @@ const plans=[
  "Прогулка по набережной, чтение у воды и ужин на летней террасе.",
 ];
 
+// A private, owner-directed trip is independent of gifts and wallets.
+export const groupVacationField="living_world_group_vacation";
+const groupFlightMs=90*60000, groupStayMs=3*CITY_VACATION_DAY;
+const readGroup=(world,worldId)=>{
+ const row=world?.[groupVacationField], ids=row?.participantIds;
+ return row?.version===1&&row.worldId===worldId&&hex(row.id)&&
+  Array.isArray(ids)&&ids.length===4&&ids.every(key)&&new Set(ids).size===ids.length&&
+  stamp(row.createdRealAt)&&["scheduled","flying","away","returned"].includes(row.status)?row:null;
+};
+const groupDue=r=>r.arriveCityAt+groupStayMs;
+export const hasGroupVacationWork=world=>["scheduled","flying","away"].includes(world?.[groupVacationField]?.status);
+export function advanceGroupVacation({world,worldId,characters,realMs,cityMs,blocked=false,occupiedIds=[]}={}){
+ const row=readGroup(world,worldId);
+ if(!row||row.status==="returned"||blocked||!Array.isArray(occupiedIds)||cityClockPending(world)||
+   readCityClock(world.city_clock)?.paused||world.pending_incoming_call||
+   !stamp(realMs)||!stamp(cityMs)||realMs<=row.createdRealAt)return world;
+ const f=financeRoster(characters,worldId,world.living_world_finance_player_id);
+ if(!f)return world;
+ const cast=row.participantIds.map(id=>f.characters.find(c=>String(c.id)===id&&id!==f.playerId&&isAdult(c)));
+ if(cast.some(c=>!c)||cast.filter(isSofia).length!==1)return world;
+ const people=world.per_character??{}, busy=new Set(occupiedIds.map(String));
+ if(row.participantIds.some(id=>busy.has(id)||!people[id]||people[id].living_world_trip_id||people[id].hotel_booking_id))return world;
+ if(row.status==="scheduled"){
+  if(row.participantIds.some(id=>residentIsVacationing(world,id)||hasAppointment(world,f.characters,id,cityMs,groupFlightMs+groupStayMs)))return world;
+  if(!stamp(cityMs+groupFlightMs+groupStayMs))return world;
+  const next={...people};
+  for(const id of row.participantIds){
+   const {living_world_home_rest,living_world_home_egress,city_npc_home_arrival,...p}=people[id];
+   next[id]={...p,living_world_vacation_id:row.id,location:"В отъезде",current_activity:"Перелёт на побережье",
+     public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:null,private_zone_at:null,shared_home_at:null,shared_home_morning:false};
+  }
+  return {...world,per_character:next,[groupVacationField]:{...row,status:"flying",departCityAt:cityMs,departRealAt:realMs}};
+ }
+ if(!stamp(row.departCityAt)||!stamp(row.departRealAt)||realMs<=row.departRealAt||
+    row.participantIds.some(id=>people[id].living_world_vacation_id!==row.id))return world;
+ if(row.status==="flying"){
+  if(cityMs<row.departCityAt+groupFlightMs||!stamp(cityMs+groupStayMs))return world;
+  const next={...people};
+  for(const id of row.participantIds)next[id]={...people[id],current_activity:"Отдых за городом"};
+  return {...world,per_character:next,[groupVacationField]:{...row,status:"away",arriveCityAt:cityMs,arriveRealAt:realMs}};
+ }
+ if(!stamp(row.arriveCityAt)||!stamp(row.arriveRealAt)||cityMs<groupDue(row)||realMs<=row.arriveRealAt)return world;
+ const next={...people},at=new Date(realMs).toISOString();
+ for(const c of cast){
+  const id=String(c.id), {living_world_vacation_id,...p}=people[id],home=isSofia(c);
+  const arrival=home?"homeliving":"residential";
+  next[id]={...p,location:getCityLocation(arrival).name,current_activity:"Вернулся с отдыха",
+   public_location_id:home?null:arrival,public_location_at:home?null:at,public_movement:null,
+   ...(home?{}:{living_world_last_public_position:{locationId:arrival,observedAt:at}}),
+   private_zone_id:home?arrival:null,private_zone_at:home?at:null,shared_home_at:null,shared_home_morning:false,
+   living_world_vacation_rest_until:cityMs+CITY_VACATION_HOME_HOLD,last_background_update_at:at};
+ }
+ return {...world,per_character:next,[groupVacationField]:{...row,status:"returned",returnedCityAt:cityMs,returnedRealAt:realMs}};
+}
+
 export function readVacations(world,worldId,realMs,cityMs){
  if(!key(worldId)||!stamp(realMs)||!stamp(cityMs))return null;
  const raw=world?.[statusKey], inventory=world?.living_world_city_inventory;
@@ -64,8 +119,8 @@ export function hasVacationWork(world) {
   Array.isArray(inv?.gifts)&&Array.isArray(inv?.items)&&inv.gifts.some(g=>g?.status==="pending"&&inv.items.some(i=>i?.id===g.itemId&&i.sku===CITY_COAST_VOUCHER)));
 }
 
-function hasAppointment(world,characters,id,cityMs){
- const end=cityMs+CITY_VACATION_DAY;
+function hasAppointment(world,characters,id,cityMs,duration=CITY_VACATION_DAY){
+ const end=cityMs+duration;
  return projectCityPlayerInvitations(world,characters,cityMs).some(p=>p.characterId===id&&p.status==="accepted"&&p.startsAt<end&&p.endsAt>cityMs)||
    readPublicGroupPlans(world.public_group_plans,characters,new Date(cityMs)).some(p=>p.participant_ids.includes(id)&&Date.parse(p.starts_at)<end&&Date.parse(p.ends_at)>cityMs);
 }
@@ -98,7 +153,7 @@ export function advanceCityVacations({world,worldId,characters,realMs,cityMs,
  const alreadyOnTrip=new Set(rows.filter(r=>r.status!=="returned").map(r=>r.actorId));
  for(const r of rows){
   const c=roster.get(r.actorId),p=people[r.actorId];
-  if(!c||busy.has(r.actorId)||p?.living_world_trip_id||r.status==="returned")continue;
+  if(!c||busy.has(r.actorId)||p?.living_world_trip_id||hasVacationMarker(p)&&p.living_world_vacation_id!==r.id||r.status==="returned")continue;
   const g=inventory.gifts.find(x=>x.id===r.id);
   if(r.status==="accepted"){
    const previousTrip=rows.find(x=>x.actorId===r.actorId&&x.status==="returned"&&x.returnedCityAt+CITY_VACATION_HOME_HOLD>cityMs);
@@ -151,11 +206,26 @@ export function projectVacationForOwner({world,worldId,cityMs,realMs,playerId}){
 
 export function vacationDueForResident(world,worldId,id,cityMs,realMs){
  if(!residentIsVacationing(world,id))return null;
+ const group=readGroup(world,worldId);
+ if(group?.participantIds.includes(String(id))&&world.per_character[String(id)].living_world_vacation_id===group.id&&
+    group.status==="away"&&stamp(group.arriveCityAt)&&group.arriveCityAt<=cityMs&&stamp(group.arriveRealAt)&&group.arriveRealAt<=realMs)return groupDue(group);
  return readVacations(world,worldId,realMs,cityMs)?.find(r=>r.status==="away"&&r.actorId===String(id)&&
    r.id===world.per_character[String(id)].living_world_vacation_id)?.dueCityAt??null;
 }
 
-export function formatOwnVacationContext({world,worldId,actorId,cityMs,realMs}){
+export function formatOwnVacationContext({world,worldId,actorId,cityMs,realMs,roster=[]}){
+ const group=readGroup(world,worldId);
+ const stage=group?.status;
+ const marker=world?.per_character?.[actorId]?.living_world_vacation_id;
+ if(group?.participantIds.includes(actorId)&&stage!=="scheduled"&&stamp(group.departCityAt)&&group.departCityAt<=cityMs&&
+   stamp(group.departRealAt)&&group.departRealAt<=realMs&&
+   (stage==="returned"?stamp(group.returnedRealAt)&&group.returnedRealAt<=realMs&&stamp(group.returnedCityAt)&&group.returnedCityAt<=cityMs:marker===group.id)){
+  const names=group.participantIds.filter(id=>id!==actorId).map(id=>roster.find(c=>String(c.id)===id)?.name)
+    .filter(x=>typeof x==="string"&&x.trim()).map(x=>x.replace(/[\r\n]/gu," ").slice(0,60)).join(", ");
+  const phase=stage==="flying"?"Сейчас летишь на побережье.":stage==="away"?"Вы уже прилетели и отдыхаете на побережье.":"Вы уже вернулись с побережья.";
+  return "ПОДТВЕРЖДЁННАЯ ЛИЧНАЯ ПОЕЗДКА: "+phase+(names?" Твои спутники: "+names+".":"")+
+   " Это личный опыт участников. Не считай, что Макс или другие жители уже знают состав, и не выдумывай разговоры и события.";
+ }
  const rows=readVacations(world,worldId,realMs,cityMs);
  const done=rows?.filter(r=>r.status==="returned"&&r.actorId===actorId).slice(-3);
  if(!done?.length)return "";
