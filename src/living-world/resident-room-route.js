@@ -1,3 +1,4 @@
+import {bankBetrayalField,bankCaseSofiaSeparation} from "./bank-betrayal-case.js";
 import {showerActivity,showerRoom} from "../city-shower-scene.js";
 import {getCityLocation,validateCityMove} from "../city-navigation.js";
 import {isPublicMovementLocation} from "../city-world-location.js";
@@ -47,6 +48,7 @@ export const isSharedCommonRoom=id=>sharedCommonRooms.has(id);
 const supported=id=>homeOriginRooms.has(id)||id==="residential";
 
 export function householdRoomObjective(profile,world,cityMs){
+  if(profile?.id===citySofiaId&&bankCaseSofiaSeparation(world,world?.[bankBetrayalField]?.worldId,cityMs))return null;
   const date=new Date(cityMs);
   const morning=isSofiaHomeMorning(profile,date);
   const returning=!morning&&isSofiaSharedHomeResident(profile)&&getCityRoutine(profile,date)?.plannedHomeRest===true;
@@ -65,6 +67,7 @@ export function householdRoomObjective(profile,world,cityMs){
 }
 
 export function sofiaHomeReturnDue(world,cityMs){
+  if(bankCaseSofiaSeparation(world,world?.[bankBetrayalField]?.worldId,cityMs))return false;
   const person=world?.per_character?.[citySofiaId],trip=world?.living_world_execution?.journeys?.[citySofiaId];
   if(trip?.sofiaHomeReturn===true)return true;
   return Boolean(person&&Number.isSafeInteger(cityMs)&&isSofiaEveningReturnWindow(new Date(cityMs))&&

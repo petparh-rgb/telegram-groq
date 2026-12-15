@@ -1,3 +1,4 @@
+import {bankCaseSofiaSeparation} from "./bank-betrayal-case.js";
 import {createHash} from "node:crypto";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 
@@ -26,7 +27,8 @@ export function enqueueSofiaPhoneUpdate({world,worldId,key,cityMs,text,ttl=24*H}
 export function selectSofiaPhoneUpdates({world,worldId,cityMs,actorId=citySofiaId}){
  if(actorId!==citySofiaId||!time(cityMs)||world?.city_clock?.paused===true||world?.city_clock?.manualPause===true||
    world?.per_character?.[citySofiaId]?.living_world_vacation_id)return [];
- return list(world,worldId).filter(x=>source.test(x.key)&&x.id===callId(worldId,x.key)&&x.heardAt===null&&
+ const separated=bankCaseSofiaSeparation(world,worldId,cityMs);
+ return list(world,worldId).filter(x=>(!separated||!x.key?.startsWith("spouse:")&&x.key!=="municipal:bank-concern")&&source.test(x.key)&&x.id===callId(worldId,x.key)&&x.heardAt===null&&
   time(x.at)&&time(x.expires)&&x.at<=cityMs&&cityMs<=x.expires&&message(x.text))
   .sort((a,b)=>Number(b.key.startsWith("municipal:"))-Number(a.key.startsWith("municipal:"))||b.at-a.at||a.id.localeCompare(b.id))
   .slice(0,4).map(x=>({id:x.id,context:"[sofia_city_update:"+x.id+"]\n"+x.text}));
