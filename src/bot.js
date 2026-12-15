@@ -43,7 +43,7 @@ import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-a
 import {isSofiaPhotoWardrobeScene,isSofiaLocationPhoto} from "./city-sofia-photo-posts.js";
 import {changeCitySocialLike,readCitySocial,submitCitySocialComment} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
-import {residentIsVacationing,vacationDueForResident,formatOwnCompletedCoastReceipt,extractCompletedCoastReceipt} from "./living-world/vacation-flow.js";
+import {residentIsVacationing,vacationDueForResident,formatOwnCompletedCoastReceipt,groupVacationField} from "./living-world/vacation-flow.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionReply} from "./sofia-affection.js";
 import {loadSofiaVocabularyContext} from "./sofia-vocabulary-memory.js";
@@ -1893,14 +1893,16 @@ const phone = createPhoneSystem({
         .filter(Boolean).join("\n\n");
     }));
 
-    const worldContext = worldLife && worldId ? await worldLife.getCharacterContext(worldId, characterId, query, memoryCharacter) : "";
-    let tripFact=extractCompletedCoastReceipt(worldContext);
-    if(!tripFact&&worldId&&String(characterId)===citySofiaId&&/отпуск|поездк|слетал|летала|побережь/iu.test(query)){
-      const tripWorld=(await readCityClockState(worldId).catch(()=>null))?.world_state;
-      const realMs=Date.now();
-      tripFact=formatOwnCompletedCoastReceipt({world:tripWorld,worldId:String(worldId),actorId:citySofiaId,
-        cityMs:cityTimeAt(tripWorld?.city_clock,realMs).getTime(),realMs});
-    }
+    const tripRows=worldId?db("bot_world_states",{
+      world_id:"eq."+String(worldId),
+      select:"trip:world_state->"+groupVacationField+",clock:world_state->city_clock",limit:"1",
+    }).catch(()=>[]):Promise.resolve([]);
+    const [worldContext,tripSnapshot]=await Promise.all([
+      worldLife&&worldId?worldLife.getCharacterContext(worldId,characterId,query,memoryCharacter):"",tripRows,
+    ]);
+    const tripNow=Date.now(),trip=tripSnapshot?.[0];
+    const tripFact=formatOwnCompletedCoastReceipt({world:{[groupVacationField]:trip?.trip},worldId:String(worldId??""),actorId:String(characterId),
+      cityMs:cityTimeAt(trip?.clock,tripNow).getTime(),realMs:tripNow});
     const privateConfidence=String(characterId)===citySofiaId&&worldId?await loadSofiaConfidence(String(worldId)):"";
     const worldContextLines = worldContext.split("\n");
     const routineContext = worldContextLines.find(line => line.startsWith("Текущее время города: "));
@@ -1939,8 +1941,7 @@ const phone = createPhoneSystem({
     ].filter(Boolean).join("\n");
     return [
       await trialPhoneContext,
-      tripFact,
-      "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
+      "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + (tripFact||"Подтверждённое возвращение: нет записи.")+"\n"+relationshipSettingsContext,
       residentRelationships,
       routineContext,
       phoneAdultContext,

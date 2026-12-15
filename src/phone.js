@@ -31,6 +31,14 @@ export function extractPhoneWorldContext(characterMemoryContext = "") {
   return start >= 0 ? String(characterMemoryContext).slice(start) : "";
 }
 
+export function extractTrustedPhoneCoastFact(memory=""){
+  const sections=String(memory??"").split("\n\n",2);
+  const knownTrial=extractPhoneTrialRelationshipBlock(memory);
+  const [heading,receipt]=(knownTrial?sections[1]:sections[0])?.split("\n",2)??[];
+  if(heading!=="ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):")return "";
+  return extractCompletedCoastReceipt(receipt);
+}
+
 export function buildPhoneAdultContext(character = {}, requestedLevel = "strong") {
   return [
     "ТЕЛЕФОННЫЙ ЗВОНОК ВСЕГДА РАБОТАЕТ В РЕЖИМЕ 18+, независимо от того, включён ли взрослый режим в связанной истории.",
@@ -1052,7 +1060,7 @@ const characters = uniqueCharacters;
           content:
             "Ты — " + character.name + ", совершеннолетний персонаж интерактивной истории. " +
             (extractPhoneTrialRelationshipBlock(characterMemoryContext) ? extractPhoneTrialRelationshipBlock(characterMemoryContext) + "\n" : "") +
-            (extractCompletedCoastReceipt(characterMemoryContext) ? extractCompletedCoastReceipt(characterMemoryContext)+"\n" : "") +
+            (extractTrustedPhoneCoastFact(characterMemoryContext) ? extractTrustedPhoneCoastFact(characterMemoryContext)+"\n" : "") +
             (homePresence ? homePresence + " " : "Звонок сам по себе не подтверждает, где кто находится. ") +
             (isSofia ? buildPhoneRequestedSpeechStyleContext(transcript, character.name) + " " : "") +
             "Характер: " + (character.personality || "самостоятельный и естественный") + ". " +
@@ -1151,7 +1159,7 @@ const characters = uniqueCharacters;
       const worldLifeJournal = extractPhoneWorldContext(characterMemoryContext);
       const primarySources = [
         extractPhoneTrialRelationshipBlock(characterMemoryContext),
-        extractCompletedCoastReceipt(characterMemoryContext),
+        extractTrustedPhoneCoastFact(characterMemoryContext),
         homePresence,
         storyEvidence,
         extractPhoneResidentRelationships(characterMemoryContext),
@@ -1217,7 +1225,7 @@ const characters = uniqueCharacters;
   async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "", {mentionContext = "",storyEvidence = ""} = {}) {
     try {
       const userTurn=[...transcript].reverse().find(item=>item.speaker_type==="user");
-      const vacationReply=directCompletedCoastReply({fact:characterMemoryContext,actorId:String(character?.id??""),
+      const vacationReply=directCompletedCoastReply({fact:extractTrustedPhoneCoastFact(characterMemoryContext),actorId:String(character?.id??""),
         question:userTurn?.content,avoid:transcript.filter(item=>item.speaker_type!=="user").slice(-3).map(item=>item.content).join("\n")});
       if(vacationReply)return vacationReply;
       const readPlace=async()=>{

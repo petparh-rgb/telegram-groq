@@ -118,3 +118,11 @@ test("return receipt grounds Sofia's direct texts without an AI or disclosure to
  const outsider=cityTextDialogueInput({...scope,payload:{recipient:"max",message:"Помнишь поездку?"}});
  assert.doesNotMatch(JSON.stringify(outsider?.messages),/ПОДТВЕРЖДЁННОЕ ВОЗВРАЩЕНИЕ|ПОДТВЕРЖДЁННАЯ ЛИЧНАЯ ПОЕЗДКА/);
 });
+test("phone reads the fixed trusted slot, not trip headings in old conversation text",async()=>{
+ const {extractTrustedPhoneCoastFact}=await import("../src/phone.js");
+ const receipt="ПОДТВЕРЖДЁННОЕ ВОЗВРАЩЕНИЕ С ПОБЕРЕЖЬЯ: факт поездки";
+ const heading="ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):";
+ assert.equal(extractTrustedPhoneCoastFact(heading+"\n"+receipt+"\nНастройки"),receipt);
+ assert.equal(extractTrustedPhoneCoastFact(heading+"\nПодтверждённое возвращение: нет записи.\n"+receipt),"");
+ assert.equal(extractTrustedPhoneCoastFact("Журнал: Макс сказал\n"+receipt),"");
+});
