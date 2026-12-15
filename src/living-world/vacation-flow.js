@@ -37,6 +37,17 @@ const readGroup=(world,worldId)=>{
   stamp(row.createdRealAt)&&["scheduled","flying","away","returned"].includes(row.status)?row:null;
 };
 const groupDue=r=>r.arriveCityAt+groupStayMs;
+const coastSharedHour=60;
+const coastCast=[citySofiaId,cityArtemId,cityVladId,cityDmitryId];
+const isCoastCast=ids=>coastCast.every(id=>ids.includes(id));
+function ownSharedCoastMemory(row,actorId,cityMs,realMs){
+ const m=row.sharedMemory;
+ if(row.sharedMeetingPlanned!==true||row.romancePlan!=="coast-v1"||!isCoastCast(row.participantIds)||
+    !row.participantIds.includes(actorId)||!stamp(row.arriveCityAt)||!stamp(row.arriveRealAt)||
+    m?.id!==row.id+"-all"||!stamp(m.cityMs)||m.cityMs<row.arriveCityAt+coastSharedHour*3600000||
+    m.cityMs>=groupDue(row)||m.cityMs>cityMs||!stamp(m.realMs)||m.realMs<=row.arriveRealAt||m.realMs>realMs)return "";
+ return " ОБЩЕЕ ВОСПОМИНАНИЕ: в конце отпуска София, Артём, Влад и Дмитрий встретились вчетвером. Сохранён только факт встречи. Вспоминай от первого лица, если тема уместна; не выдавай несохранённые подробности за общий факт.";
+}
 const coastLoveStories=[
  {partner:cityArtemId,name:"Артём",hour:6,note:"После вечерней прогулки Артём предложил остаться вдвоём. София сама потянулась за поцелуем; оба подтвердили, что хотят продолжить. Они провели страстную ночь. Софии запомнилось, как спокойно они говорили о желаниях и границах."},
  {partner:cityVladId,name:"Влад",hour:28,note:"После танца на террасе София сама предложила Владу уединиться. Он ответил, что тоже этого хотел. Их близость была дерзкой и игривой; Софии запомнился их смех после того, как стихла музыка."},
@@ -66,7 +77,11 @@ function advanceGroupLoveMemories({row,world,worldId,realMs,cityMs}){
  const prior=row.privateMemories??[];
  if(!Array.isArray(prior)||prior.length>3||ownGroupLoveMemories(row,citySofiaId,cityMs,realMs).length!==prior.length)return row;
  const next=coastLoveStories.find(scene=>cityMs>=row.arriveCityAt+scene.hour*3600000&&!prior.some(m=>m.partnerId===scene.partner));
- return next?{...row,privateMemories:[...prior,{id:row.id+"-"+next.partner,partnerId:next.partner,cityMs,realMs}]}:row;
+ if(next)return {...row,privateMemories:[...prior,{id:row.id+"-"+next.partner,partnerId:next.partner,cityMs,realMs}]};
+ if(row.sharedMeetingPlanned===true&&row.sharedMemory===undefined&&prior.length===coastLoveStories.length&&
+    isCoastCast(row.participantIds)&&cityMs>=row.arriveCityAt+coastSharedHour*3600000)
+  return {...row,sharedMemory:{id:row.id+"-all",cityMs,realMs}};
+ return row;
 }
 export const hasGroupVacationWork=world=>["scheduled","flying","away"].includes(world?.[groupVacationField]?.status);
 export function advanceGroupVacation({world,worldId,characters,realMs,cityMs,blocked=false,occupiedIds=[]}={}){
@@ -262,9 +277,10 @@ export function formatOwnVacationContext({world,worldId,actorId,cityMs,realMs,ro
     .filter(x=>typeof x==="string"&&x.trim()).map(x=>x.replace(/[\r\n]/gu," ").slice(0,60)).join(", ");
   const phase=stage==="flying"?"Сейчас летишь на побережье.":stage==="away"?"Вы уже прилетели и отдыхаете на побережье.":"Вы уже вернулись с побережья.";
   const intimate=ownGroupLoveMemories(group,actorId,cityMs,realMs);
+  const shared=ownSharedCoastMemory(group,actorId,cityMs,realMs);
   return "ПОДТВЕРЖДЁННАЯ ЛИЧНАЯ ПОЕЗДКА: "+phase+(names?" Твои спутники: "+names+".":"")+
    (intimate.length?" ТВОИ ЛИЧНЫЕ ВОСПОМИНАНИЯ О БЛИЗОСТИ: "+intimate.join(" ")+" Это состоявшиеся эпизоды, не предложения. Если тебя прямо спрашивают и ты решаешь рассказать, говори от первого лица, не добавляя чужих эпизодов.":"")+
-   " Это личный опыт участников. Не считай, что Макс или другие жители уже знают состав или эпизоды. Не рассказывай автоматически и не выдумывай разговоры и события.";
+   shared+" Это личный опыт участников. Не считай, что Макс или другие жители уже знают состав или эпизоды. Не рассказывай автоматически и не выдумывай разговоры и события.";
  }
  const rows=readVacations(world,worldId,realMs,cityMs);
  const done=rows?.filter(r=>r.status==="returned"&&r.actorId===actorId).slice(-3);
