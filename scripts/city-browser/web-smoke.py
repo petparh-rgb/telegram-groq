@@ -398,6 +398,8 @@ def exercise(driver, engine, fixture):
     expect(pasted.locator("#city-web-paste-status")).to_contain_text("нет кода входа")
 
     # Simulate the iPhone Telegram webview refusing clipboard writes.
+    tg.locator("#city-more-toggle").tap()
+    tg.locator("#settings-tab").tap()
     tg.evaluate("Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true});")
     tg.locator("#city-web-pair-request").tap()
     tg.locator("#city-web-pair-copy").tap()
