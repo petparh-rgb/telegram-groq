@@ -90,3 +90,39 @@ test("owner-directed private episodes only occur after arrival and stay only wit
  assert.match(own(returned,citySofiaId,4411),/Артём предложил.*танца на террасе.*после позднего ужина/);
  assert.doesNotMatch(own(returned,cityDmitryId,4411),/танца на террасе|страстную ночь/);
 });
+
+test("return receipt grounds Sofia's direct texts without an AI or disclosure to other people",async()=>{
+ const {formatOwnCompletedCoastReceipt,directCompletedCoastReply,extractCompletedCoastReceipt}=await import("../src/living-world/vacation-flow.js");
+ const {createCityTextDialogue,cityTextDialogueInput}=await import("../src/city-text-dialogue.js");
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const base=fixture(),t=time+3*day;
+ const trip={...base[field],status:"returned",participantIds:[citySofiaId,...participantIds.slice(1)],
+  departCityAt:time,arriveCityAt:time+min,returnedCityAt:t,departRealAt:time,arriveRealAt:time+1000,returnedRealAt:t};
+ const world={...base,[field]:trip};
+ const roster=characters.map(c=>c.id==="sofia"?{...c,id:citySofiaId}:c);
+ const scope={world,worldId,realMs:t,cityMs:t,actorId:citySofiaId,roster,payload:{recipient:citySofiaId,message:"Ты помнишь поездку?"}};
+ const fact=formatOwnCompletedCoastReceipt(scope);
+ assert.match(fact,/ПОДТВЕРЖДЁННОЕ ВОЗВРАЩЕНИЕ/);
+ assert.equal(extractCompletedCoastReceipt("history\n"+fact+"\nother"),fact);
+ assert.match(directCompletedCoastReply({fact,actorId:citySofiaId,question:"Помнишь отпуск?"}),/летала/);
+ assert.equal(directCompletedCoastReply({fact,actorId:citySofiaId,question:"С кем ты летала?"}),"");
+ assert.equal(directCompletedCoastReply({fact,actorId:citySofiaId,question:"Ты собираешься в отпуск?"}),"");
+ assert.equal(formatOwnCompletedCoastReceipt({...scope,actorId:"max"}),"");
+ assert.equal(formatOwnCompletedCoastReceipt({...scope,worldId:"wrong"}),"");
+ assert.equal(formatOwnCompletedCoastReceipt({...scope,cityMs:t-1}),"");
+ assert.equal(formatOwnCompletedCoastReceipt({...scope,world:{...world,[field]:{...trip,status:"flying"}}}),"");
+ let called=false;
+ const reply=createCityTextDialogue({complete:async()=>{called=true;return null;}});
+ assert.match((await reply(scope)).text,/вернулась/);
+ assert.equal(called,false);
+ const outsider=cityTextDialogueInput({...scope,payload:{recipient:"max",message:"Помнишь поездку?"}});
+ assert.doesNotMatch(JSON.stringify(outsider?.messages),/ПОДТВЕРЖДЁННОЕ ВОЗВРАЩЕНИЕ|ПОДТВЕРЖДЁННАЯ ЛИЧНАЯ ПОЕЗДКА/);
+});
+test("phone reads the fixed trusted slot, not trip headings in old conversation text",async()=>{
+ const {extractTrustedPhoneCoastFact}=await import("../src/phone.js");
+ const receipt="ПОДТВЕРЖДЁННОЕ ВОЗВРАЩЕНИЕ С ПОБЕРЕЖЬЯ: факт поездки";
+ const heading="ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):";
+ assert.equal(extractTrustedPhoneCoastFact(heading+"\n"+receipt+"\nНастройки"),receipt);
+ assert.equal(extractTrustedPhoneCoastFact(heading+"\nПодтверждённое возвращение: нет записи.\n"+receipt),"");
+ assert.equal(extractTrustedPhoneCoastFact("Журнал: Макс сказал\n"+receipt),"");
+});

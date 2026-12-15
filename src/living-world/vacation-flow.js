@@ -289,3 +289,29 @@ export function formatOwnVacationContext({world,worldId,actorId,cityMs,realMs,ro
   done.map(r=>"- Вернулся/вернулась "+new Date(r.returnedCityAt).toISOString()+" по времени города. "+CITY_COAST_LABEL+". "+plans[parseInt(r.id.slice(0,4),16)%plans.length]).join("\n")+
   "\nЕсли Макс действительно заговорит с тобой после возвращения (особенно дома) и тема уместна, можешь рассказать об отдыхе своими словами. Не утверждай, что уже рассказал(а) ему об этом, и не добавляй спутников или другие события.";
 }
+
+// A small, participant-scoped factual anchor is kept outside large, trimmed
+// diaries. It confirms the trip, not what a player was previously told.
+const completedCoastMarker="ПОДТВЕРЖДЁННОЕ ВОЗВРАЩЕНИЕ С ПОБЕРЕЖЬЯ:";
+export function formatOwnCompletedCoastReceipt({world,worldId,actorId,cityMs,realMs}={}){
+ const row=readGroup(world,worldId);
+ if(row?.status!=="returned"||!row.participantIds.includes(actorId)||
+  ![row.departCityAt,row.arriveCityAt,row.returnedCityAt,cityMs,row.departRealAt,row.arriveRealAt,row.returnedRealAt,realMs].every(stamp)||
+  !(row.departCityAt<=row.arriveCityAt&&row.arriveCityAt<=row.returnedCityAt&&row.returnedCityAt<=cityMs&&
+    row.departRealAt<=row.arriveRealAt&&row.arriveRealAt<=row.returnedRealAt&&row.returnedRealAt<=realMs))return "";
+ return completedCoastMarker+" Ты действительно летал(а) в отпуск на побережье и уже вернулся/вернулась. Если Макс прямо спросил об этой поездке, не отрицай её и не подменяй планом или фантазией. Не утверждай, что уже рассказывал(а) Максу. Не перечисляй спутников или личные подробности автоматически.";
+}
+export function extractCompletedCoastReceipt(value){
+ return String(value??"").split("\n").find(line=>line.startsWith(completedCoastMarker))??"";
+}
+export function directCompletedCoastReply({fact,actorId,question,avoid=""}={}){
+ if(actorId!==citySofiaId||!extractCompletedCoastReceipt(fact))return "";
+ const q=String(question??"").trim().toLowerCase().replace(/ё/g,"е");
+ // Only a question about whether the last vacation happened. Questions about
+ // partners, exact dates or details stay in the normal grounded dialogue.
+ if(!q||q.length>115||/\*|[«»"]|(?:с кем|куда|когда|почему|что (?:было|делал)|подробност|план|собира|если|хочешь|куда-нибудь)/u.test(q))return "";
+ const asks=/^(?:ну[ ,]+|софия[ ,]+|макс[ :]+)*(?:ты\s+)?(?:помнишь\s+(?:(?:свой|свою|последнюю|тот|ту|ту самую|этот|эту|про)\s+)*(?:отпуск|поездку|путешествие)|(?:была|летала|слетала|ездила|вернулась)\s+(?:(?:на|в|с|из)\s+)?(?:отпуск[ае]?|поездк[еиу]|побережь[ея]|мор[ея])|как\s+(?:прош[её]л\s+(?:твой\s+)?отпуск|прошла\s+(?:твоя\s+)?поездка|слетала(?:\s+(?:на|к)\s+(?:мор[ею]|побережь[ею]))?))[?!. ]*$/u.test(q);
+ if(!asks)return "";
+ const answers=["Да, помню. Я летала на побережье и уже вернулась.","Да, поездка была. Я отдохнула на побережье и вернулась в Новоленд."];
+ return answers.find(a=>!String(avoid??"").includes(a))??"";
+}
