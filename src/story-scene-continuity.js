@@ -15,11 +15,12 @@ export function buildSceneCastGuard(roster=[],known=[]) {
     .filter(x=>x.length>=3&&!present.has(x)))].sort((a,b)=>b.length-a.length);
   const name=names.map(escaped).join("|");
   const heading=name?new RegExp("^(?:[-—–*« ]*)("+name+")[* ]*:","u"):null;
-  const action="вош[её]л|вошла|вход[яи]т|заход[яи]т|заш[её]л|зашла|появ(?:ил(?:ся|ась|ись)|ля(?:ется|ются))|подош[её]л|подошла|подход[яи]т|прибыл[аи]?|сел[аи]?|сад[яи]тся|встал[аи]?|стоит|сидит|присоединил(?:ся|ась|ись)|открыл[аи]?|кивнул[аи]?|улыбнул(?:ся|ась)|взял[аи]?|сказал[аи]?|говорит|ответил[аи]?|констатировал[аи]?|посмотрел[аи]?|повернул(?:ся|ась)";
+  const action="вош[её]л|вошла|вход[яи]т|заход[яи]т|заш[её]л|зашла|появ(?:ил(?:ся|ась|ись)|ля(?:ется|ются))|подош[её]л|подошла|подход[яи]т|показал(?:ся|ась|ись)|прибыл[аи]?|сел[аи]?|сад[яи]тся|встал[аи]?|стоит|сидит|присоединил(?:ся|ась|ись)|открыл[аи]?|кивнул[аи]?|улыбнул(?:ся|ась)|взял[аи]?|сказал[аи]?|говорит|ответил[аи]?|констатировал[аи]?|посмотрел[аи]?|повернул(?:ся|ась)";
   const boundary="(?:^|[^\\p{L}\\p{N}_])";
   const cue="(?:вдруг |тут |затем |уже |молча |тихо |медленно |спокойно |тем временем )";
   const after=name?new RegExp(boundary+"(?:"+name+")(?=\\s)\\s+"+cue+"{0,3}(?:"+action+")(?=$|[^\\p{L}\\p{N}_])","u"):null;
   const before=name?new RegExp(boundary+"(?:"+action+")\\s+"+cue+"{0,3}(?:"+name+")(?=$|[^\\p{L}\\p{N}_])","u"):null;
+  const noticed=name?new RegExp(boundary+"(?:заметил[аи]?|увидел[аи]?)\\s+(?:"+name+")а?\\s+(?:в дверях|у двери|на пороге|рядом|за спиной)(?=$|[^\\p{L}\\p{N}_])","u"):null;
   // Mentioning a person in speech, a question or a remembered incident is
   // not a claim that the person is taking part in the current scene.
   const quoted=/«[^»]*»|"[^"]*"|„[^“]*“/gu;
@@ -32,7 +33,7 @@ export function buildSceneCastGuard(roster=[],known=[]) {
       if(/^(?:[—–-]\s+|«|")/u.test(original)&&/[?]\s*[»"]?$/u.test(original))return false;
       const clean=original.replace(quoted," ");
       if(/вчера|в прошлый раз|помню,|вспомнил[аи]?,|говорил[аи]?, что|рассказал[аи]?, что/u.test(clean))return false;
-      return after.test(clean)||before.test(clean);
+      return after.test(clean)||before.test(clean)||noticed.test(clean);
     });
     return introduced ? fallback : text;
   };
@@ -40,4 +41,17 @@ export function buildSceneCastGuard(roster=[],known=[]) {
 
 export function sceneCastInstruction(roster=[],player="Макс") {
   return "СОСТАВ ТЕКУЩЕЙ СЦЕНЫ (подтверждено игрой): "+[player,...roster.map(x=>x.name)].filter(Boolean).join(", ")+". Остальных можно упоминать как отсутствующих. Не вводи их в действие и не давай им реплик без подтверждённого вступления через игру. Воспоминания, черновые планы и старые ответы не меняют этот список.";
+}
+
+
+// A saved contribution owns one voice. Recognize actual direct-speech
+// attribution, not an ordinary reference to someone else's earlier words.
+export function hasOtherSceneVoice(text, names=[]) {
+  const name=[...new Set(names.map(canonical).filter(Boolean))].map(escaped).join("|");
+  if(!name)return false;
+  const attribution=new RegExp("(?:^|[^\\p{L}\\p{N}_])(?:"+name+")\\s+(?:сказал[аи]?|ответил[аи]?|спросил[аи]?|произнес(?:ла)?|прошептал[аи]?)\\s*:\\s*[«\"—–]","u");
+  return String(text??"").split(/(?<=[.!?…])\s+|\n+/u).some(part=>{
+    const line=canonical(part);
+    return !/вчера|в прошлый раз|помню,|вспомнил[аи]?,/u.test(line)&&attribution.test(line);
+  });
 }

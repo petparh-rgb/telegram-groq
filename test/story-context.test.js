@@ -390,3 +390,32 @@ test("actual scene provider history no longer prefixes hidden text with Max's na
     {role:"assistant",content:"Сегодня шёл снег."},{role:"user",content:"Макс: Привет!"},
   ]));
 });
+
+test("scene snapshot retains a pure director note separately and in chronological order", async()=>{
+  const {formatStoryTranscript}=await import("../src/story-context.js");
+  const history=[
+    {role:"user",content:"*Чашка разбилась.*"},
+    {role:"assistant",character_id:"s",content:"Принесу веник."},
+    {role:"user",content:"Дальше"},
+  ];
+  const roster=[{id:"s",name:"София"}];
+  const snapshot=formatStoryTranscript(history,roster,"Макс",{includeDirections:true});
+  assert.match(snapshot,/СКРЫТАЯ РЕЖИССУРА, НЕ РЕПЛИКА\]: Чашка разбилась\./);
+  assert.ok(snapshot.indexOf("Чашка разбилась")<snapshot.indexOf("Принесу веник"));
+  assert.doesNotMatch(formatStoryTranscript(history,roster,"Макс"),/Чашка/);
+});
+
+test("a later continue retains earlier directions without duplicating the current turn", async()=>{
+  const {recentAuthorDirections}=await import("../src/story-context.js");
+  const history=[
+    {role:"user",content:"*Дверь закрылась.* Пойдём?"},
+    {role:"assistant",content:"Да."},
+    {role:"user",content:"*Окно открылось.*"},
+    {role:"user",content:"Дальше"},
+  ];
+  const plan=recentAuthorDirections(history);
+  assert.match(plan,/Дверь закрылась/);
+  assert.match(plan,/Окно открылось/);
+  assert.doesNotMatch(plan,/Пойдём|Дальше/);
+  assert.doesNotMatch(recentAuthorDirections(history.slice(0,-1)),/Окно/);
+});

@@ -34,7 +34,7 @@ import {readCityVenueCondition} from "./city-venue-life.js";
 import {showerRoom,isShowerAngle,readPostShowerSceneAvailability} from "./city-shower-scene.js";
 import {resolveCitySceneOutfits,formatCitySceneOutfits,replyToCitySceneOutfitQuestion} from "./city-scene-outfits.js";
 import {resolveCitySofiaSceneOutfit,formatSofiaSceneOutfit,replyToSofiaOutfitQuestion} from "./city-sofia-outfit-context.js";
-import {currentSceneSnapshot,buildSceneCastGuard,sceneCastInstruction} from "./story-scene-continuity.js";
+import {currentSceneSnapshot,buildSceneCastGuard,sceneCastInstruction,hasOtherSceneVoice} from "./story-scene-continuity.js";
 import {verifiedCityDialoguePlace,formatVerifiedCityDialoguePlace,verifiedCityCast,replyToConfirmedHomeCorrection} from "./city-verified-dialogue.js";
 import {advanceResidentSocialComments,residentSocialCommentDue} from "./city-resident-comments.js";
 import {isFreshNpcOpening} from "./city-story-archive.js";
@@ -111,7 +111,7 @@ import { withRelationshipLock } from "./relationship-lock.js";
 import { getSharedWorldChatId, normalizeSharedWorldRequest, distinctChatStorageKeys } from "./world-scope.js";
 import { resolveWorldIdForChat, resolveAllowedWorldAccounts } from "./world-id.js";
 import { createScopedMap } from "./scoped-map.js";
-import { formatStoryTranscript, formatFallbackStoryMemory, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, formatPlayerTurnForContext, playerSpeechOnly, storyPlayerDialogueMessage, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
+import { formatStoryTranscript, formatFallbackStoryMemory, buildAntiRepetitionContext, findRepetitions, formatSceneContinuityContext, buildSceneInstructionContext, recentAuthorDirections, formatPlayerTurnForContext, playerSpeechOnly, storyPlayerDialogueMessage, isSilenceMetaComment, limitProviderMessages } from "./story-context.js";
 import { formatPrivatePhoneTranscript } from "./story-events.js";
 import { buildGroupSceneDirectionRules, buildGroupSceneKnowledgeRules, formatGroupSceneCharacterContexts, formatGroupSceneAllowedCharacterRoster, getGroupSceneMaxTokens, normalizeStoryGenerationMode, parseGroupSceneOutput, annotateGroupSceneCharacterError, deliverGroupSceneItems, isGroupScenePersistenceComplete } from "./group-scene.js";
 import { randomUUID } from "node:crypto";
@@ -2979,7 +2979,7 @@ ${formatCharacterIdentityRules(story.characters, "Макс")}
 МИР ИСТОРИИ:
 Название: ${story.title}
 СЦЕНАРНАЯ ВВОДНАЯ, ЗАДАННАЯ ПОЛЬЗОВАТЕЛЕМ:
-${buildSceneInstructionContext({ scene: story.scene, latestUserMessage: userText })}
+${recentAuthorDirections(history)}\n${buildSceneInstructionContext({ scene: story.scene, latestUserMessage: userText })}
 Режим 18+: ${story.adult_mode ? "Включён" : "Выключен"}
 
 ${story.adult_mode ? `
@@ -3365,7 +3365,10 @@ const maxRelationshipText = defaultSofiaRelationship
     `Имя: ${c.name}; ID: ${c.id}; Возраст: ${c.age ?? "не указан"}; Пол: ${c.gender || "не указан"}`
   ).join("\n");
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
-  const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
+  const sceneInstructionContext = [
+    recentAuthorDirections(history),
+    buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction }),
+  ].filter(Boolean).join("\n\n");
   const adultSceneWritingRules = buildAdultSceneWritingRules({ adultMode: story.adult_mode, characterName: character.name, playerName, sceneStyle: story.adult_scene_style || "auto", profanityLevel: story.profanity_level || "moderate", personalMaximum: hasSofiaStrongVoice(character) });
   const systemPrompt = `
 Ты — ${character.name}, самостоятельный участник интерактивной истории.
@@ -3755,7 +3758,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     { role: "system", content: sceneInstructionContext },
     { role: "system", content: systemPrompt },
     ...messages,
-    { role: "user", content: phaseInstruction },
+    { role: "user", content: phaseInstruction + "\nПиши только новый вклад персонажа "+character.name+". Реплики других участников, в том числе уже сохранённые в этом ходу, не являются твоими и не требуют пересказывать их от своего лица." },
   ];
   let completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
@@ -4023,7 +4026,10 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     : "История только началась.";
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
   const followUpContinuityContext = buildStoryFollowUpContext(history, character, playerName);
-  const sceneInstructionContext = buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction });
+  const sceneInstructionContext = [
+    recentAuthorDirections(history),
+    buildSceneInstructionContext({ scene: story.scene, latestUserMessage: latestUserInstruction }),
+  ].filter(Boolean).join("\n\n");
   const recentReplyTexts = history.filter(message => message.role !== "user" && message.character_id).map(message => message.content).filter(Boolean).slice(-12);
   const sameTurnTexts = sameTurnReplies.map(item => item.answer).filter(Boolean);
   const otherReplies = sameTurnReplies
@@ -4562,14 +4568,14 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
     // based only on the latest line can discard earlier actions in this turn.
     const history = await getMessages(story.id, 60);
     const transcript = history.length
-      ? formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ")
+      ? formatStoryTranscript(history, story.characters, "ПОЛЬЗОВАТЕЛЬ",{includeDirections:true})
       : "";
     const continuityContext = formatSceneContinuityContext({
       story,
       characters: story.characters,
       previousState,
       transcript,
-      latestEvent: playerSpeechOnly(latestEvent),
+      latestEvent: formatPlayerTurnForContext(latestEvent,{includeDirections:true}),
     });
     const result = await groq.chat.completions.create({
       providerTimeoutMs,
@@ -4580,7 +4586,7 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
           role: "system",
           content: `Ты — редактор непрерывности интерактивной сцены. Обнови компактное фактическое состояние на русском языке.
 Восстанови текущее состояние по всей хронологии, а не только по последнему событию.
-Считай сообщения упорядоченными от старых к новым. Более позднее явно описанное действие отменяет несовместимое старое состояние.
+Считай сообщения упорядоченными от старых к новым. Более позднее явно описанное действие отменяет несовместимое старое состояние. Скрытая режиссура не является репликой Макса или знанием персонажей. Отличай явно установленное автором событие от плана, который ещё не исполнен.
 Веди непрерывную фактическую память сцены, а не литературное резюме.
 Сохраняй хронологию ключевых событий с указанием, КТО именно что сделал или сказал, в какой последовательности и чем это закончилось.
 Отдельно фиксируй для каждого участника по ID: текущее местоположение, присутствие, положение тела, действия, эмоции, намерения и незавершённые действия.
@@ -5478,7 +5484,9 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
         const tender = keepSofiaReplyTender({text:String(item.text || "").trim(),userText:spoken,characterId:item.character_id,
           characters:story.characters,turnId:persistedUserMessage.id});
         const grounded = cityCast ? cityCast.ground(item.character_id,tender) : tender;
-        const answer = confineSceneCast ? confineSceneCast(grounded,sceneCastFallback(acceptedGroupTexts.length)) : grounded;
+        const fallback=sceneCastFallback(acceptedGroupTexts.length);
+        const otherVoices=[playerName,...story.characters.filter(x=>x.id!==item.character_id).map(x=>x.name)];
+        const answer = confineSceneCast ? confineSceneCast(hasOtherSceneVoice(grounded,otherVoices)?fallback:grounded,fallback) : grounded;
         if (!character || !answer || answer.toUpperCase() === "NONE") {
           throw new Error("Group scene contains a missing character reply");
         }
@@ -5831,7 +5839,10 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
       continue;
     }
     if(cityCast) finalAnswer=cityCast.ground(character.id,finalAnswer);
-    if(confineSceneCast)finalAnswer=confineSceneCast(finalAnswer,sceneCastFallback(characterIndex));
+    if(confineSceneCast){
+      const fallback=sceneCastFallback(characterIndex);
+      finalAnswer=confineSceneCast(hasOtherSceneVoice(finalAnswer,foreignSpeakers)?fallback:finalAnswer,fallback);
+    }
     const sameTurnTexts = firstRound.map(item => item.answer).filter(Boolean);
     if (findDeliveryDuplicate(finalAnswer, sameTurnTexts) || hasForeignSpeakerHeading(finalAnswer, character.name, foreignSpeakers)) {
       missingCharacters.push(character);
