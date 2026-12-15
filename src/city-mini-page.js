@@ -3707,7 +3707,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
           const amount=option.amount;
           const title=option.title+(amount?" · "+commerceCredit(amount):"");
           row.append(commerceButton(title,()=>quoteCommerce("business_story",{kind:option.kind,...(amount?{amount}:{})},
-            option.note+(amount?" С личного счёта Макса спишется "+commerceCredit(amount)+".":""),disabled||!!amount&&amount>s.wallet.balance));
+            option.note+(amount?" С личного счёта Макса спишется "+commerceCredit(amount)+".":"")),disabled||!!amount&&amount>s.wallet.balance));
         }
         panel.append(row);
       }
