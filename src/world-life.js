@@ -81,7 +81,7 @@ import {mergeResidentPrivatePosition, privateEncounterCheckpointUpdates} from ".
 import {advanceClubIntoxication,isClubRoom,isNightClubOpen} from "./night-club.js";
 import { buildChanceEncounters } from "./city-chance-encounters.js";
 import { advanceDesire, readDesire } from "./character-desire.js";
-import {advanceCityVacations,advanceGroupVacation,hasGroupVacationWork,groupVacationField,formatOwnVacationContext,residentIsVacationing,hasVacationWork} from "./living-world/vacation-flow.js";
+import {advanceCityVacations,advanceGroupVacation,hasGroupVacationWork,groupVacationField,formatOwnVacationContext,formatOwnCompletedCoastReceipt,residentIsVacationing,hasVacationWork} from "./living-world/vacation-flow.js";
 import {advanceGiftSocialPosts,hasGiftSocialWork} from "./city-social-gifts.js";
 import { advancePlayerGifts,playerGiftWorkDue } from "./living-world/car-gift-flow.js";
 import { advanceCityEconomyWorld, economyPlanningContext } from "./living-world/economy-world-step.js";
@@ -2119,7 +2119,8 @@ export function createWorldLifeSystem({
         cached.friendRoster??=Promise.resolve().then(()=>loadWorldCharacters(key,{operatorRead:true})).catch(()=>[]);
         vacationRoster=await cached.friendRoster;
       }
-      const vacationContext=formatOwnVacationContext({roster:vacationRoster,world:cached.state,worldId:key,actorId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs});
+      const vacationScope={roster:vacationRoster,world:cached.state,worldId:key,actorId:String(characterId),cityMs:cityTimeAt(clock,nowMs).getTime(),realMs:nowMs};
+      const vacationContext=[formatOwnCompletedCoastReceipt(vacationScope),formatOwnVacationContext(vacationScope)].filter(Boolean).join("\n");
       const projectFundingContext=formatProjectFundingContext({world:cached.state,worldId:key,actorId,
         cityMs:cityTimeAt(clock,nowMs).getTime()});
       const replyCityMs=cityTimeAt(clock,nowMs).getTime();

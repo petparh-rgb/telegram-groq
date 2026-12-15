@@ -43,7 +43,7 @@ import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-a
 import {isSofiaPhotoWardrobeScene,isSofiaLocationPhoto} from "./city-sofia-photo-posts.js";
 import {changeCitySocialLike,readCitySocial,submitCitySocialComment} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
-import {residentIsVacationing,vacationDueForResident} from "./living-world/vacation-flow.js";
+import {residentIsVacationing,vacationDueForResident,formatOwnCompletedCoastReceipt,extractCompletedCoastReceipt} from "./living-world/vacation-flow.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionReply} from "./sofia-affection.js";
 import {loadSofiaVocabularyContext} from "./sofia-vocabulary-memory.js";
@@ -1894,6 +1894,13 @@ const phone = createPhoneSystem({
     }));
 
     const worldContext = worldLife && worldId ? await worldLife.getCharacterContext(worldId, characterId, query, memoryCharacter) : "";
+    let tripFact=extractCompletedCoastReceipt(worldContext);
+    if(!tripFact&&worldId&&String(characterId)===citySofiaId&&/отпуск|поездк|слетал|летала|побережь/iu.test(query)){
+      const tripWorld=(await readCityClockState(worldId).catch(()=>null))?.world_state;
+      const realMs=Date.now();
+      tripFact=formatOwnCompletedCoastReceipt({world:tripWorld,worldId:String(worldId),actorId:citySofiaId,
+        cityMs:cityTimeAt(tripWorld?.city_clock,realMs).getTime(),realMs});
+    }
     const privateConfidence=String(characterId)===citySofiaId&&worldId?await loadSofiaConfidence(String(worldId)):"";
     const worldContextLines = worldContext.split("\n");
     const routineContext = worldContextLines.find(line => line.startsWith("Текущее время города: "));
@@ -1932,6 +1939,7 @@ const phone = createPhoneSystem({
     ].filter(Boolean).join("\n");
     return [
       await trialPhoneContext,
+      tripFact,
       "ГЛОБАЛЬНЫЕ НАСТРОЙКИ ОТНОШЕНИЙ (правила мира, не воспоминание о событии):\n" + relationshipSettingsContext,
       residentRelationships,
       routineContext,
@@ -3438,6 +3446,7 @@ ${story.adult_mode ? `
 ${priorityRecall ? "[[KEEP:RECALL_EVIDENCE]]"+priorityRecall+"[[/KEEP]]" : "[[KEEP:ARCHIVED_EVIDENCE]]"+(storyRecallEvidence || "Прямые фрагменты прошлых историй не найдены.")+"[[/KEEP]]"}
 Если тебя прямо спрашивают о прошлом, ответь по подтверждённым фрагментам именно той истории. Назови одну-две уместные детали своими словами; не путай прошлое с происходящим сейчас. Если источника на нужную деталь нет, не додумывай её.
 
+${ownSofia&&story._sofiaVacationFact?"[[KEEP:SOFIA_VACATION_FACT]]"+story._sofiaVacationFact+"[[/KEEP]]":""}
 [[KEEP:WORLD_LIFE]]${worldLifeContext || "Отдельные события твоей жизни за кадром пока не сохранены."}[[/KEEP]]
 УЧАСТНИКИ ТЕКУЩЕЙ СЦЕНЫ:
 ${activeRoster}
@@ -5107,12 +5116,18 @@ async function processStoryMessage(ctx, story, text, recoveredTurn = null) {
   }
   if(await handleSofiaCareerDialogue(ctx,story,persistedUserMessage,text,generationMode))return true;
   delete story._sofiaCareerFacts;
+  delete story._sofiaVacationFact;
   if(ctx.miniStory&&story.world_id&&story.characters.some(c=>String(c.id)===citySofiaId)){
     const scope=String(story.world_id),world=(await readCityClockState(scope))?.world_state;
     const career=readSofiaCareer(world,scope),clock=readCityClock(world?.city_clock);
     if(clock&&!cityClockPending(world))story._sofiaCareerFacts=formatSofiaCareerMemory({
       world,worldId:scope,actorId:citySofiaId,cityMs:cityTimeAt(clock,Date.now()).getTime(),
     });
+    if(clock){
+      const realMs=Date.now();
+      story._sofiaVacationFact=formatOwnCompletedCoastReceipt({world,worldId:scope,actorId:citySofiaId,realMs,
+        cityMs:cityTimeAt(clock,realMs).getTime()});
+    }
     if(career.agency)story.characters=story.characters.map(c=>sofiaCareerProfession(career,c));
   }
   if (ctx.miniResumeTurn) {

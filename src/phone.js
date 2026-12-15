@@ -1,3 +1,4 @@
+import {directCompletedCoastReply,extractCompletedCoastReceipt} from "./living-world/vacation-flow.js";
 import { phoneCallbackId, phoneCallbackMarker as callbackMarker, phoneCallbackReason, phoneCallbackReceiptStatuses, returnedMissedCallIds } from "./phone-callback-receipt.js";
 import {resolveStoryRecallQuery} from "./prior-story-recall.js";
 import {currentPlaceInstruction,groundCurrentPlace,mentionsOwnPlace} from "./city-dialogue-location.js";
@@ -1051,6 +1052,7 @@ const characters = uniqueCharacters;
           content:
             "Ты — " + character.name + ", совершеннолетний персонаж интерактивной истории. " +
             (extractPhoneTrialRelationshipBlock(characterMemoryContext) ? extractPhoneTrialRelationshipBlock(characterMemoryContext) + "\n" : "") +
+            (extractCompletedCoastReceipt(characterMemoryContext) ? extractCompletedCoastReceipt(characterMemoryContext)+"\n" : "") +
             (homePresence ? homePresence + " " : "Звонок сам по себе не подтверждает, где кто находится. ") +
             (isSofia ? buildPhoneRequestedSpeechStyleContext(transcript, character.name) + " " : "") +
             "Характер: " + (character.personality || "самостоятельный и естественный") + ". " +
@@ -1149,6 +1151,7 @@ const characters = uniqueCharacters;
       const worldLifeJournal = extractPhoneWorldContext(characterMemoryContext);
       const primarySources = [
         extractPhoneTrialRelationshipBlock(characterMemoryContext),
+        extractCompletedCoastReceipt(characterMemoryContext),
         homePresence,
         storyEvidence,
         extractPhoneResidentRelationships(characterMemoryContext),
@@ -1213,6 +1216,10 @@ const characters = uniqueCharacters;
 
   async function generateCharacterReplySafely(character, story, transcript, callContext = "", characterMemoryContext = "", chatId = null, continuitySummary = "", {mentionContext = "",storyEvidence = ""} = {}) {
     try {
+      const userTurn=[...transcript].reverse().find(item=>item.speaker_type==="user");
+      const vacationReply=directCompletedCoastReply({fact:characterMemoryContext,actorId:String(character?.id??""),
+        question:userTurn?.content,avoid:transcript.filter(item=>item.speaker_type!=="user").slice(-3).map(item=>item.content).join("\n")});
+      if(vacationReply)return vacationReply;
       const readPlace=async()=>{
         try { return await getPhoneLocation(chatId,character,story) ?? null; }
         catch { return null; }
