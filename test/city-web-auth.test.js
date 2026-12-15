@@ -185,7 +185,9 @@ test("home-screen app assets are same-origin, bounded and never expose world dat
     assert.match(html, /rel="apple-touch-icon" href="\/city-web\/icon-180.png"/);
     assert.match(web.headers.get("content-security-policy"), /manifest-src 'self'/);
     const mini=await fetch(url+"/city-app");
-    assert.doesNotMatch(await mini.text(), /rel="manifest"|id="city-web-paste-form"/);
+    const miniHtml=await mini.text();
+    assert.doesNotMatch(miniHtml, /rel="manifest"|id="city-web-paste-form"/);
+    assert.match(miniHtml, /<textarea id="city-web-pair-code" rows="2" readonly hidden/);
     const path="/city-web/manifest.webmanifest";
     const manifestResponse=await fetch(url+path);
     assert.match(manifestResponse.headers.get("content-type"), /^application\/manifest\+json/);
