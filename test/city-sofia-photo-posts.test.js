@@ -215,7 +215,7 @@ test("the owner-requested shoreline photo uses ordinary public feed and private 
  assert.equal(isCitySocialScene(scene,true),false);
  assert.ok(!scenes(world,{mature:true}).includes(scene));
  assert.ok(!scenes({}).includes(scene));
- const bytes=readFileSync(new URL("../data/city-social-location/gym.webp",import.meta.url));
- const media=await readCitySocialArt(async()=>[{world_id:worldId,scene_key:scene,data_base64:bytes.toString("base64")}],worldId,scene,false);
+ const bytes=readFileSync(new URL("../data/city-social-location/sofia-vacation-beach.webp",import.meta.url));
+ const media=await readCitySocialArt(async()=>assert.fail("Bundled beach photo must not read the database"),worldId,scene,false);
  assert.deepEqual(media?.bytes,bytes);
 });
