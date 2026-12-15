@@ -254,3 +254,44 @@ test("web startup negotiates compression, and only the exact public bundle is ca
     assert.equal(session.headers.get("cache-control"),"no-store");
   });
 });
+
+test("Telegram copies a fresh standalone code without opening Safari; denied clipboard has a selectable fallback", async () => {
+  const {runInNewContext}=await import("node:vm");
+  const {cityMiniScript}=await import("../src/city-mini-page.js");
+  const from=cityMiniScript.indexOf("  let webPairTimer;");
+  const to=cityMiniScript.indexOf('  byId("city-web-pair-open").addEventListener("click"',from);
+  assert.ok(from>=0&&to>from);
+  for(const deny of [false,true]){
+    const nodes=new Map(), copied=[], timers=[];
+    const proof="a".repeat(43), path="/city-web#pair="+proof;
+    const byId=id=>{
+      if(!nodes.has(id))nodes.set(id,{
+        hidden:true,value:"",attributes:{},callbacks:{},
+        setAttribute(k,v){this.attributes[k]=v;},getAttribute(k){return this.attributes[k]??null;},
+        removeAttribute(k){delete this.attributes[k];},addEventListener(k,v){this.callbacks[k]=v;},
+        focus(){this.focused=true;},select(){this.selected=true;},
+      });
+      return nodes.get(id);
+    };
+    let requests=0;
+    runInNewContext(cityMiniScript.slice(from,to),{
+      byId,webSurface:false,webPairPending:false,hasCityIdentity:()=>true,data:{webAvailable:true},
+      cityFetch:async p=>{assert.equal(p,"/city-web-pair-link");requests++;return {ok:true,json:async()=>({path})};},
+      cityAuthHeaders:()=>({}),isCityPairPath:p=>p===path,
+      navigator:{clipboard:{writeText:async v=>{if(deny)throw Error("denied");copied.push(v);}}},
+      setTimeout:fn=>timers.push(fn),clearTimeout:()=>{},
+    });
+    await byId("city-web-pair-request").callbacks.click();
+    assert.equal(byId("city-web-pair-copy").hidden,false);
+    await byId("city-web-pair-copy").callbacks.click();
+    assert.equal(requests,1);
+    assert.deepEqual(copied,deny?[]:[proof]);
+    const field=byId("city-web-pair-code");
+    assert.equal(field.hidden,!deny);
+    assert.equal(field.value,deny?proof:"");
+    if(deny)assert.equal(field.selected,true);
+    timers[0]();
+    assert.equal(field.value,"");
+    assert.equal(byId("city-web-pair-copy").hidden,true);
+  }
+});

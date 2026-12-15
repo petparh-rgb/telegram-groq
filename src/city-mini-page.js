@@ -511,7 +511,7 @@ ${cityNightTheme}
 #city-more-panel>button[aria-selected="true"]{background:#4f3177}
 @media(min-width:620px){.city-quick-menu{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style></head>
-<body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в Новоленд</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Ссылка для Safari».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
+<body><section id="city-web-gate" class="city-web-gate" hidden aria-labelledby="city-web-title"><small class="city-location-kicker">MEMORY CITY / ЛИЧНЫЙ ДОСТУП</small><h1 id="city-web-title">Вход в Новоленд</h1><p id="city-web-gate-status" role="status">Проверяем вход…</p><p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Получить код для входа».</p><button id="city-web-recheck" type="button" class="secondary" hidden>Проверить ещё раз</button></section><main id="city-shell">
 <header id="screen-header"><div><h1 id="screen-title">Новоленд</h1><div class="subtitle">Живой мир Memory AI</div></div><div class="actions"><button id="refresh" aria-label="Обновить">↻</button><button id="close" hidden>В бот</button></div></header>
 <p id="status" role="status">Подключение к Telegram…</p>
 <aside id="city-ui-update" class="entry" hidden><p>Доступна новая версия Новоленда. Можно обновить страницу, когда закончишь текущий разговор.</p><button id="city-ui-update-button" type="button" class="secondary">Открыть новую версию</button></aside>
@@ -569,7 +569,7 @@ ${cityNightTheme}
 <div id="phone-hero" class="phone-hero"><div id="phone-intro"><p class="muted">Входящие и активные звонки</p></div><div id="call-header" class="call-header" hidden><div class="call-topline"><span class="call-connection"><i id="call-dot" class="call-dot"></i><span id="call-indicator">Активный звонок</span></span><span id="call-duration" aria-label="Время с начала звонка">—</span><button id="call-refresh" class="secondary" aria-label="Обновить звонок">↻</button></div><div id="call-avatar" class="call-avatar"></div><h2 id="call-name"></h2><button id="callback-speak" class="secondary" type="button" hidden>Озвучить повод</button><button id="call-quick-gift" class="secondary" hidden>Подарить подарок</button></div><div id="phone-status" role="status">Загрузка…</div><div id="phone-live"></div></div><section id="phone-dialogue" class="dialogue" hidden><h2 id="dialogue-title">Разговор</h2><div id="dialogue-messages" class="dialogue-messages" role="log" aria-live="polite"></div><p id="dialogue-note" class="muted"></p><div class="compose"><textarea id="dialogue-draft" rows="2" maxlength="2000" aria-label="Сообщение" placeholder="Написать персонажу…"></textarea><button id="dialogue-send">Отправить</button></div></section><div id="call-dock" class="call-dock" hidden></div><section id="phone-contacts-section"><div class="section-head"><h2>Контакты</h2><button id="phone-all-contacts" class="secondary" type="button" aria-pressed="false">Все жители</button></div><div id="phone-contacts"></div></section><section id="phone-recent-section"><h2>Недавние звонки</h2><div id="phone-recent"></div></section><button id="phone-return" class="secondary" style="width:100%;margin-top:12px">Открыть Telegram-чат</button></div>
 <section id="city-text-inbox" hidden aria-labelledby="city-text-toggle"><div class="section-head"><h2>Сообщения</h2><button id="city-text-new" class="secondary" type="button" aria-pressed="false">Новый чат</button></div><div id="city-text-body"><div id="city-text-chats" class="city-chat-list" aria-label="Недавние чаты"></div><label class="city-text-select">Чат <select id="city-text-peer" aria-label="Собеседник"></select></label><div id="city-text-header" class="city-chat-header" hidden><div id="city-text-avatar"></div><div><strong id="city-text-name"></strong><small>Игровой чат</small></div></div><p id="city-text-status" class="muted" role="status"></p><button id="city-text-retry" type="button" class="secondary" hidden>Повторить запрос ответа</button><div id="city-chat-money-tools" class="city-chat-money-tools" hidden><button id="city-chat-transfer-open" class="secondary" type="button">Перевести деньги</button><button id="city-chat-gift-open" class="secondary" type="button">Купить и подарить</button></div><div id="city-chat-money-requests"></div><div id="city-chat-money-form" class="city-chat-money-card" hidden></div><div id="city-text-thread" class="city-text-thread" role="log" aria-live="polite"></div><div class="compose"><textarea id="city-text-draft" rows="2" maxlength="1200" aria-label="Личное сообщение" placeholder="Написать сообщение…"></textarea><button type="button" id="city-text-send">Отправить</button></div></div></section></div>
 <div id="city-bank-panel" hidden><div class="section-head"><h2>Игровой банк</h2><button id="city-bank-back" class="secondary" type="button">Назад</button></div><p id="city-bank-status" class="muted" role="status"></p><section id="commerce-panel" class="commerce-panel" hidden><div class="section-head"><div><h2>Экономика города</h2><p class="muted">Игровые кредиты. Реальных списаний нет.</p></div><button id="commerce-toggle" class="secondary" aria-expanded="false" aria-controls="commerce-body">Открыть</button></div><div id="commerce-body" hidden><nav id="commerce-nav" class="commerce-actions" aria-label="Разделы экономики"></nav><p id="commerce-status" class="muted" role="status"></p><p id="commerce-block" class="muted" role="status" hidden></p><div id="commerce-confirm" class="commerce-confirm" aria-live="polite" hidden></div><div id="commerce-content"></div><button id="commerce-refresh" class="secondary">Обновить игровой кошелёк</button></div></section></div>
-<div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="settings-bank-open" class="secondary" type="button" hidden>Игровой банк</button></p><details class="city-diagnostic-settings"><summary>Диагностика города</summary><p id="city-simulation-status" class="muted" role="status" hidden></p></details><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Ссылка для Safari</button><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
+<div id="settings-panel" hidden><section><h2>Настройки приложения</h2><p class="muted">Настройки персонажей и мира остаются в меню бота.</p><button id="auto-refresh" aria-pressed="false">Автообновление: выкл.</button><p><button id="open-operator" class="secondary" hidden>Living World · Управление миром</button></p><p><button id="settings-bank-open" class="secondary" type="button" hidden>Игровой банк</button></p><details class="city-diagnostic-settings"><summary>Диагностика города</summary><p id="city-simulation-status" class="muted" role="status" hidden></p></details><p><button id="open-settings" class="secondary">Вернуться в бот</button></p><div id="city-web-pair-settings" hidden><h3>Вход в браузере</h3><button id="city-web-pair-request" type="button" class="secondary">Получить код для входа</button><button id="city-web-pair-copy" type="button" class="secondary" hidden>Скопировать код для иконки iPhone</button><input id="city-web-pair-code" type="text" readonly hidden aria-label="Одноразовый код" autocomplete="off" spellcheck="false"><p class="muted" id="city-web-pair-status" role="status"></p><a id="city-web-pair-open" hidden rel="noopener noreferrer" target="_blank">Открыть веб-версию</a></div><button id="city-web-logout" type="button" class="secondary" hidden>Выйти из веб-версии</button><p class="muted" id="city-web-logout-status" role="status"></p></section></div>
 <nav class="bottom" aria-label="Главное меню"><button id="map-tab" aria-selected="true"><span>⌂</span>Город</button><button id="characters-tab" aria-selected="false"><span>♧</span>Персонажи</button><button id="stories-tab" aria-selected="false"><span>◉</span>Истории</button><button id="phone-tab" aria-selected="false"><span class="phone-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H3c-1 0-1 2-1 3 1 8 8 15 16 16 1 0 3 0 3-1v-3l-5-3-3 3a15 15 0 0 1-7-7l3-3Z"/></svg><small id="phone-missed-count" aria-hidden="true" hidden></small></span>Телефон</button><button id="city-more-toggle" type="button" aria-expanded="false" aria-controls="city-more-panel"><span aria-hidden="true">⋯</span>Ещё</button></nav>
 <button id="city-more-scrim" type="button" aria-label="Закрыть дополнительное меню" hidden></button>
 <nav id="city-more-panel" aria-label="Разделы города" hidden>
@@ -670,10 +670,10 @@ body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding
 .city-web-pair-form input{width:100%;margin-top:5px;font-size:16px}
 </style>`)
   .replace('<button id="city-web-recheck"',`<details class="city-web-pair-form">
-<summary>Вставить ссылку вручную</summary><p>Если ссылка открылась в Safari, скопируй новую одноразовую ссылку из настроек «Города» в Telegram и вставь здесь. Не пересылай её другим.</p>
-<form id="city-web-paste-form">
+<summary>Вставить ссылку вручную</summary><p>В Telegram открой «Город» → «Настройки» → «Получить код для входа» → «Скопировать код для иконки iPhone». Вставь код здесь. Не пересылай его.</p>
+<form id="city-web-paste-form" novalidate>
 <label>Одноразовая ссылка или код<input id="city-web-paste" type="text" maxlength="512" autocapitalize="off" autocomplete="off" spellcheck="false" required></label>
-<button id="city-web-paste-submit" type="submit">Войти</button>
+<button id="city-web-paste-submit" type="submit">Войти</button><p class="muted" id="city-web-paste-status" role="status"></p>
 </form></details><button id="city-web-recheck"`)
   .replace('<button id="city-web-logout"',`<details class="city-web-install-guide" id="city-web-install-guide" hidden>
 <summary>Добавить Новоленд на экран iPhone</summary>
@@ -742,22 +742,29 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const session=await fetch("/city-web-session",{credentials:"same-origin",cache:"no-store"});
       if(!session.ok){
         if(session.status!==401&&session.status!==403)throw Error(String(session.status));
-        hint.textContent=proof?"Ссылка уже использована или истекла. Возьми новую в Telegram.":"Для этого устройства пока нет входа.";
+        hint.textContent=proof?"Код уже использован или истёк. Получи новый в Telegram.":"Для этого устройства пока нет входа.";
+        if(proof)byId("city-web-paste-status").textContent=hint.textContent;
         return;
       }
       webAuthenticated=true;
       byId("city-web-gate").hidden=true;byId("city-shell").hidden=false;
       void load();
-    }catch{hint.textContent="Не удалось проверить вход. Попробуй ещё раз.";}
+    }catch{hint.textContent="Не удалось проверить вход. Попробуй ещё раз.";if(pastedProof)byId("city-web-paste-status").textContent=hint.textContent;}
     finally{webAuthenticating=false;pasteButton.disabled=false;retry.hidden=webAuthenticated;}
   }
   const isCityPairPath=path=>typeof path==="string"&&path.startsWith("/city-web#pair=")&&
     /^[A-Za-z0-9_-]{32,100}$/.test(path.slice("/city-web#pair=".length));
+  let webPairTimer;
+  function clearWebPair(){
+    const link=byId("city-web-pair-open"),copy=byId("city-web-pair-copy"),code=byId("city-web-pair-code");
+    clearTimeout(webPairTimer);link.hidden=true;link.removeAttribute("href");
+    copy.hidden=true;code.hidden=true;code.value="";
+  }
   async function requestWebPair(){
     if(webSurface||!hasCityIdentity()||data?.webAvailable!==true||webPairPending)return;
     webPairPending=true;
     const button=byId("city-web-pair-request"),hint=byId("city-web-pair-status"),link=byId("city-web-pair-open");
-    button.disabled=true;link.hidden=true;link.removeAttribute("href");
+    button.disabled=true;clearWebPair();
     hint.textContent="Готовим одноразовую ссылку…";
     try{
       const response=await cityFetch("/city-web-pair-link",{method:"POST",headers:cityAuthHeaders(),cache:"no-store"});
@@ -765,7 +772,12 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       const {path}=await response.json();
       if(!isCityPairPath(path))throw Error("Invalid link");
       link.setAttribute("href",path);link.hidden=false;
-      hint.textContent="Ссылка действует 5 минут и только один раз. Не пересылай её.";
+      byId("city-web-pair-copy").hidden=false;
+      hint.textContent="Для иконки iPhone скопируй код, не открывая веб-версию. Код действует 5 минут.";
+      webPairTimer=setTimeout(()=>{
+        clearWebPair();
+        hint.textContent="Срок кода истёк. Получи новый.";
+      },5*60*1000);
     }catch{hint.textContent="Не удалось получить ссылку. Попробуй ещё раз.";}
     finally{webPairPending=false;button.disabled=false;}
   }
@@ -775,9 +787,11 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(webAuthenticating)return;
     const input=byId("city-web-paste"),proof=readCityPairInput(input.value,window.location.origin);
     if(!proof){
-      byId("city-web-gate-status").textContent="Нужна одноразовая ссылка именно от этого Города.";
+      byId("city-web-paste-status").textContent=input.value.trim()?"В этом тексте нет кода входа. Скопируй код из настроек «Города» в Telegram.":"Сначала вставь одноразовый код.";
+      input.focus();
       return;
     }
+    byId("city-web-paste-status").textContent="";
     input.value="";
     void openStandaloneCity(proof);
   });
@@ -786,6 +800,20 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     else void openStandaloneCity();
   });
   byId("city-web-pair-request").addEventListener("click",requestWebPair);
+  byId("city-web-pair-copy").addEventListener("click",async()=>{
+    const link=byId("city-web-pair-open"),field=byId("city-web-pair-code"),hint=byId("city-web-pair-status");
+    const path=link.getAttribute("href");
+    if(!isCityPairPath(path))return;
+    const code=path.slice("/city-web#pair=".length);
+    try{
+      await navigator.clipboard.writeText(code);
+      if(link.getAttribute("href")===path)hint.textContent="Код скопирован. Открой Новоленд с иконки и выбери «Вставить ссылку вручную».";
+    }catch{
+      if(link.getAttribute("href")!==path)return;
+      field.value=code;field.hidden=false;field.focus();field.select();
+      hint.textContent="Выделен код. Нажми «Скопировать», затем вставь в Новоленде с иконки.";
+    }
+  });
   byId("city-web-pair-open").addEventListener("click",event=>{
     if(webSurface||typeof app?.openLink!=="function")return;
     const path=byId("city-web-pair-open").getAttribute("href");
