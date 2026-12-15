@@ -3,6 +3,7 @@
 export const cityBankBailout=30_000_000;
 export const cityBankRecoveryCapital=25_000_000;
 export const cityBankRecoveryDay=86_400_000;
+export const cityBankAbsenceFee=650_000;
 const receipt=id=>typeof id==="string"&&/^[a-f0-9]{32}$/u.test(id);
 export function readBankRecovery({world,worldId,cityMs}){
  const city=world?.city_municipal_bank,portfolio=world?.city_owned_businesses;
@@ -13,12 +14,20 @@ export function readBankRecovery({world,worldId,cityMs}){
  const r=city.recovery;
  const funded=Boolean(r&&r.saleReceiptId===sale.receiptId&&r.amount===cityBankRecoveryCapital&&receipt(r.receiptId)&&
    r.receiptId!==sale.receiptId&&Number.isSafeInteger(r.at)&&r.at>=sale.at&&r.at<=cityMs);
- const readyAt=funded?r.at+7*cityBankRecoveryDay:null;
+ const normalReadyAt=funded?r.at+7*cityBankRecoveryDay:null;
+ // A booked expense against the bank's own recovery reserve, never against
+ // a depositor or the shareholder personally. The record survives later trips.
+ const l=city.absenceLoss;
+ const loss=funded&&l?.kind==="migration_reschedule_fee"&&receipt(l.tripId)&&l.saleReceiptId===sale.receiptId&&
+  l.amount===cityBankAbsenceFee&&Number.isSafeInteger(l.at)&&l.at>=r.at&&l.at<=cityMs&&l.at<normalReadyAt
+  ?l:null;
+ const readyAt=normalReadyAt===null?null:normalReadyAt+(loss?cityBankRecoveryDay:0);
  // Fail closed on a malformed existing recovery receipt.
  const status=funded?(cityMs>=readyAt?"operational":"recovering"):"needs_capital";
  return {status,required:cityBankRecoveryCapital,invested:funded?r.amount:0,
   investedAt:funded?r.at:null,readyAt,saleReceiptId:sale.receiptId,
-  canInvest:!Object.hasOwn(city,"recovery")};
+  canInvest:!Object.hasOwn(city,"recovery"),
+  ...(loss?{absenceLoss:loss.amount,recoveryReserve:r.amount-loss.amount}:{})};
 }
 export function attachBankRecovery({world,worldId,playerId,cityMs,receipt:r}){
  const q=readBankRecovery({world,worldId,cityMs}),s=world?.city_municipal_bank;
