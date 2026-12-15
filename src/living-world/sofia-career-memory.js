@@ -128,7 +128,11 @@ export function formatSofiaCareerMemory({world,worldId,actorId,cityMs}){
  const agencyContext=anchors.some(e=>e.id==="agency")?(agencyVisit({world,worldId,cityMs})
   ?"Макс сам передал мне «Линию» и уже знает, что это за агентство. Не переписывай это как сюрприз для него."
   :"Макс сам передал мне «Линию» и уже знает, что это за агентство. Мой первый визит туда ещё не подтверждён: не говори, будто уже была внутри, и не предлагай показать ему то, чего сама ещё не видела. Можно предложить съездить вместе и осмотреться."):null;
- const rows=[dream,pendingCareerReply(career.pending,cityMs),...anchors.map(e=>e.text),agencyContext,...roles,...detail].filter(Boolean);
+ const transition=world?.city_sofia_bank_handover;
+ const handover=transition?.worldId===worldId&&known(transition,cityMs)&&
+  world.city_owned_businesses?.entries?.bank?.managerId!==citySofiaId
+   ?"Я передала управление банком. Это спокойное решение, не наказание и не ссора с Максом. Мой вклад в работу команды ценят; теперь я могу сосредоточиться на своей «Линии». Не говори, что мы уже обсуждали передачу лично, если такого разговора ещё не было. Если тема всплывёт, говори тепло, без обиды и упрёков.":null;
+ const rows=[handover,dream,pendingCareerReply(career.pending,cityMs),...anchors.map(e=>e.text),agencyContext,...roles,...detail].filter(Boolean);
  return rows.length?"МОЯ ПАМЯТЬ О КАРЬЕРЕ (личные подтверждённые факты, отдельно от планов):\n"+
   rows.map(x=>"- "+x).join("\n")+"\nОтвечай от первого лица. Если мы с Максом говорим о делах или о том, как прошёл день, я могу сама упомянуть одно свежее достижение, если ещё не рассказывала. Не додумывай сделки, показы, завершение проектов, чужие слова или реакцию Макса.":"";
 }
