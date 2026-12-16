@@ -44,7 +44,7 @@ import {readCitySocialArt,readCitySocialExtraPublications} from "./city-social-a
 import {isSofiaPhotoWardrobeScene,isSofiaLocationPhoto} from "./city-sofia-photo-posts.js";
 import {changeCitySocialLike,readCitySocial,submitCitySocialComment} from "./city-social.js";
 import { newStoryAdultFields, ownerAdultDefault, writeActiveAdultMode } from "./story-adult-mode.js";
-import {residentIsVacationing,vacationDueForResident,formatOwnCompletedCoastReceipt,groupVacationField} from "./living-world/vacation-flow.js";
+import {residentIsVacationing,vacationDueForResident,formatOwnCompletedCoastReceipt,replyFromOwnCoastCompanions,groupVacationField} from "./living-world/vacation-flow.js";
 import { projectSofiaCityStatus } from "./sofia-city-status.js";
 import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionReply} from "./sofia-affection.js";
 import {loadSofiaVocabularyContext} from "./sofia-vocabulary-memory.js";
@@ -1764,6 +1764,12 @@ const phone = createPhoneSystem({
     const worldId = await getWorldIdForChat(chatId);
     if (!worldId || (callStory?.world_id && String(callStory.world_id)!==String(worldId))) return null;
     const state = await readCityClockState(worldId);
+    if(!encounterId&&state?.world_state){
+      const world=state.world_state,clock=readCityClock(world.city_clock),realMs=Date.now();
+      const companions=clock&&replyFromOwnCoastCompanions({world,worldId:String(worldId),actorId:String(character.id),
+        cityMs:cityTimeAt(clock,realMs).getTime(),realMs,question:query,previousTurns});
+      if(companions)return companions;
+    }
     const locationReply = ownLocationReply(state, character, query);
     if (locationReply) return locationReply;
     const careerReply=state?.world_state&&replyFromSofiaCareerMemory({world:state.world_state,worldId:String(worldId),

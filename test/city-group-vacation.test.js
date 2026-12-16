@@ -126,3 +126,25 @@ test("phone reads the fixed trusted slot, not trip headings in old conversation 
  assert.equal(extractTrustedPhoneCoastFact(heading+"\nПодтверждённое возвращение: нет записи.\n"+receipt),"");
  assert.equal(extractTrustedPhoneCoastFact("Журнал: Макс сказал\n"+receipt),"");
 });
+
+test("Sofia's live phone follow-up recalls the confirmed traveling party, not invented details",async()=>{
+ const {formatOwnCompletedCoastReceipt,replyFromOwnCoastCompanions}=await import("../src/living-world/vacation-flow.js");
+ const {citySofiaId}=await import("../src/city-sofia-wardrobe.js");
+ const {cityArtemId,cityVladId,cityDmitryId}=await import("../src/city-story-compositions.js");
+ const w=fixture(),t=time+4*day;
+ const trip={...w[field],status:"returned",participantIds:[citySofiaId,cityArtemId,cityVladId,cityDmitryId],
+  departCityAt:time,arriveCityAt:time+min,returnedCityAt:t,departRealAt:time,arriveRealAt:time+1000,returnedRealAt:t};
+ const scope={world:{...w,[field]:trip},worldId,realMs:t,cityMs:t,actorId:citySofiaId};
+ const current=question=>replyFromOwnCoastCompanions({...scope,question});
+ assert.match(current("А парни? Ты же ездила с Владом Артемом и Дмитрием"),/Артём, Влад и Дмитрий/);
+ assert.match(current("С кем ты ездила в отпуск?"),/вчетвером/);
+ assert.equal(current("А парни?"),"");
+ assert.equal(current("Ты планируешь ехать с Владом?"),"");
+ assert.equal(current("*С кем ты ездила в отпуск?*"),"");
+ assert.match(replyFromOwnCoastCompanions({...scope,question:"А парни?",
+  previousTurns:[{speaker_type:"user",content:"Как прошла поездка?"}]}),/вчетвером/);
+ assert.match(formatOwnCompletedCoastReceipt(scope),/Артёмом, Владом и Дмитрием/);
+ assert.doesNotMatch(formatOwnCompletedCoastReceipt({...scope,actorId:cityArtemId}),/Артёмом, Владом и Дмитрием/);
+ assert.equal(replyFromOwnCoastCompanions({...scope,actorId:"max",question:"С кем ты ездила в отпуск?"}),"");
+ assert.equal(replyFromOwnCoastCompanions({...scope,cityMs:t-1,question:"С кем ты ездила в отпуск?"}),"");
+});

@@ -299,8 +299,30 @@ export function formatOwnCompletedCoastReceipt({world,worldId,actorId,cityMs,rea
   ![row.departCityAt,row.arriveCityAt,row.returnedCityAt,cityMs,row.departRealAt,row.arriveRealAt,row.returnedRealAt,realMs].every(stamp)||
   !(row.departCityAt<=row.arriveCityAt&&row.arriveCityAt<=row.returnedCityAt&&row.returnedCityAt<=cityMs&&
     row.departRealAt<=row.arriveRealAt&&row.arriveRealAt<=row.returnedRealAt&&row.returnedRealAt<=realMs))return "";
- return completedCoastMarker+" Ты действительно летал(а) в отпуск на побережье и уже вернулся/вернулась. Если Макс прямо спросил об этой поездке, не отрицай её и не подменяй планом или фантазией. Не утверждай, что уже рассказывал(а) Максу. Не перечисляй спутников или личные подробности автоматически.";
+ const ownCast=actorId===citySofiaId&&isCoastCast(row.participantIds);
+ const companions=ownCast?" Ты ездила с Артёмом, Владом и Дмитрием. Если Макс прямо спрашивает, кто был в этой поездке, не отрицай их присутствие.":"";
+ return completedCoastMarker+" Ты действительно летал(а) в отпуск на побережье и уже вернулся/вернулась."+companions+
+  " Если Макс прямо спросил об этой поездке, не отрицай её и не подменяй планом или фантазией. Не утверждай, что уже рассказывал(а) Максу. Не перечисляй спутников или личные подробности автоматически.";
 }
+// Used before the phone's generic encounter and AI paths. It answers a
+// question about the confirmed trip, not about anyone's private conduct.
+export function replyFromOwnCoastCompanions({question,previousTurns=[],...scope}={}){
+ const row=readGroup(scope.world,scope.worldId);
+ if(scope.actorId!==citySofiaId||!row||!isCoastCast(row.participantIds)||!formatOwnCompletedCoastReceipt(scope))return "";
+ const normalize=value=>String(value??"").trim().toLowerCase().replace(/ё/g,"е");
+ const q=normalize(question);
+ if(!q||q.length>180||/[*«»"]|(?:собира|планиру|следующ|хочешь|если бы|представь|что было между|откровенн)/u.test(q))return "";
+ const topic=/поездк|отпуск|побереж|на море/u;
+ const travel=/ездила|летала|слетала|поехала|улетела/u;
+ const named=/артем|влад(?:ом|а|у|е)?(?![а-я])|дмитри/u;
+ const prior=previousTurns.filter(x=>x?.speaker_type==="user").slice(-4).some(x=>topic.test(normalize(x.content)));
+ const asksWith=/с кем/u.test(q)&&(topic.test(q)||travel.test(q)||prior);
+ const confirmsNamed=travel.test(q)&&named.test(q)&&q.includes(" с ");
+ const shortFollowup=prior&&/^(?:а )?(?:парни|парни были с тобой|они были с тобой|а?\s*спутники)[?!. ]*$/u.test(q);
+ if(!asksWith&&!confirmsNamed&&!shortFollowup)return "";
+ return "На побережье мы ездили вчетвером: я, Артём, Влад и Дмитрий.";
+}
+
 export function extractCompletedCoastReceipt(value){
  return String(value??"").split("\n").find(line=>line.startsWith(completedCoastMarker))??"";
 }
