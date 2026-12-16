@@ -340,6 +340,14 @@ function createChatScopedMap(resolveChatScope = (chatId) => chatId) {
 
 const selectedEncounterMarker = "[phone_encounter_selected]";
 const recoverableOpening = "[phone_opening]";
+const phoneCityDayPattern = /(?:^|\n)\[city-phone-day:(\d{4}-\d{2}-\d{2})\](?=\n|$)/u;
+const phoneCityDayMarker = day => day ? "[city-phone-day:" + day + "]" : "";
+const isSofiaContact = character => String(character?.name || "").trim().toLocaleLowerCase("ru-RU") === "софия";
+const sofiaRepeatCallOpenings = [
+  "Да, Макс?", "Говори, я слушаю.", "Угу, я на связи.", "Слушаю тебя.",
+  "Да, я здесь.", "Что у тебя?", "Да, дорогой?", "Я тебя слышу, говори.", "Я тут, слушаю.",
+];
+
 const callbackReasonOf = context => String(context||"").startsWith(callbackMarker)
   ? String(context).slice(callbackMarker.length).trim() : null;
 function callbackOpening(call){
@@ -465,7 +473,7 @@ export function createPhoneSystem({
       const story=row.story_id&&(cachedCall?.story?.id===row.story_id?cachedCall.story:getStory?await getStory(row.story_id,chatId):null);
       const transcript=await db("call_messages",{call_id:"eq."+row.id,select:"speaker_type,character_id,content,created_at",order:"created_at.desc,id.desc",limit:"100"});
       if(!Array.isArray(transcript))return;
-      await onCallCompleted({chatId,call:{id:row.id,character,story,startedAt:row.started_at,callContext:row.context},transcript:transcript.reverse(),status:"completed"});
+      await onCallCompleted({chatId,call:{id:row.id,character,story,startedAt:row.started_at,callContext:String(row.context || "").replace(phoneCityDayPattern, "")},transcript:transcript.reverse(),status:"completed"});
     }catch{console.warn("Completed call retained its transcript; completion event synchronization failed");}
   }
 
@@ -520,7 +528,7 @@ export function createPhoneSystem({
 
     const rawContext = String(row.context || "");
     const encounter = rawContext.match(encounterMarkerPattern);
-    const storedCallContext = rawContext.replace(encounterMarkerPattern, "").replace(recoverableOpening, "").replace(selectedEncounterMarker, "").trim();
+    const storedCallContext = rawContext.replace(phoneCityDayPattern, "").replace(encounterMarkerPattern, "").replace(recoverableOpening, "").replace(selectedEncounterMarker, "").trim();
     const handoffMarker = storedCallContext.match(/(?:^|\n)\[phone_story_handoff:([^\]]+)\]\s*$/u);
 
     return {
@@ -530,6 +538,7 @@ export function createPhoneSystem({
       heldAt: row.held_at || null,
       character,
       callType: row.call_type,
+      cityDay: rawContext.match(phoneCityDayPattern)?.[1] || null,
       encounterId: encounter?.[1] || null,
       selectedEncounter: rawContext.includes(selectedEncounterMarker),
       recoverableOpening: rawContext.includes(recoverableOpening),
@@ -663,6 +672,42 @@ const characters = uniqueCharacters;
     });
   }
 
+  async function sofiaCallCityDay(character, chatId) {
+    if (!isSofiaContact(character) || typeof getCallCityClock !== "function") return null;
+    try {
+      const clock = readCityClock(await getCallCityClock(chatId));
+      return clock ? cityTimeAt(clock, Date.now()).toISOString().slice(0, 10) : null;
+    } catch {
+      console.warn("Phone day unavailable; preserving normal call opening");
+      return null;
+    }
+  }
+
+  async function getSofiaRepeatCallOpening(call, chatId) {
+    if (!call.cityDay || !isSofiaContact(call.character) || call.callType !== "outgoing" ||
+        call.callContext || call.selectedEncounter) return null;
+    try {
+      const actor = String(call.character.id);
+      const rows = await db("calls", {
+        chat_id: "eq." + String(chatId),
+        id: "neq." + String(call.id),
+        status: "in.(active,held,completed)",
+        or: "(and(call_type.eq.outgoing,receiver_id.eq." + actor + "),and(call_type.eq.incoming,caller_id.eq." + actor + "))",
+        context: "like.*" + phoneCityDayMarker(call.cityDay) + "*",
+        select: "id,call_messages!inner(id)",
+        "call_messages.speaker_type": "eq.character",
+        "call_messages.character_id": "eq." + actor,
+        "call_messages.limit": "1",
+        limit: "90",
+      });
+      const count = Array.isArray(rows) ? rows.length : 0;
+      return count ? sofiaRepeatCallOpenings[(count - 1) % sofiaRepeatCallOpenings.length] : null;
+    } catch {
+      console.warn("Prior Sofia calls unavailable; preserving normal call opening");
+      return null;
+    }
+  }
+
   async function getCallGreeting(call, chatId) {
     const sofiaInterview=readSofiaInterviewCall(call.callContext,call.character?.id);
     if(sofiaInterview)return sofiaInterview.opening;
@@ -682,6 +727,8 @@ const characters = uniqueCharacters;
         console.warn("Selected phone encounter unavailable; using ordinary greeting");
       }
     }
+    const repeatOpening = await getSofiaRepeatCallOpening(call, chatId);
+    if (repeatOpening) return repeatOpening;
     return generateCharacterReplySafely(
       call.character, call.story, [], call.callContext || "", call.characterMemoryContext || "", chatId
     );
@@ -771,13 +818,14 @@ const characters = uniqueCharacters;
     }
 
     if(typeof beforeCallActivation==="function")await beforeCallActivation(ctx.chat.id);
+    const cityDay = await sofiaCallCityDay(character, ctx.chat.id);
     const callbackContext=previousReason===null?"":callbackMarker+previousReason;
     const rows = await db("calls", {}, "POST", {
       ...(receiptId ? {id:receiptId} : {}),
       story_id: story?.id || null,
       caller_id: null,
       receiver_id: character.id,
-      context: [callbackContext,recoverableOpening, encounterId && encounterMarker(encounterId), encounterId && selectedEncounterMarker].filter(Boolean).join("\n"),
+      context: [callbackContext,recoverableOpening, encounterId && encounterMarker(encounterId), encounterId && selectedEncounterMarker, phoneCityDayMarker(cityDay)].filter(Boolean).join("\n"),
       chat_id: ctx.chat.id,
       call_type: "outgoing",
       status: "active",
@@ -790,6 +838,7 @@ const characters = uniqueCharacters;
       startedAt: call.started_at || new Date().toISOString(),
       character,
       callType: "outgoing",
+      cityDay,
       callContext:callbackContext,
       encounterId,
       selectedEncounter: Boolean(encounterId),
@@ -947,13 +996,15 @@ const characters = uniqueCharacters;
     }
 
     if(typeof beforeCallActivation==="function")await beforeCallActivation(ctx.chat.id);
+    const cityDay = await sofiaCallCityDay(call.character, ctx.chat.id);
     await ctx.answerCallbackQuery({ text: "Звонок принят." });
 
     await db("calls", { id: "eq." + call.id, chat_id: `eq.${String(ctx.chat.id)}` }, "PATCH", {
       status: "active",
-      context: [call.callContext, recoverableOpening].filter(Boolean).join("\n"),
+      context: [call.callContext, recoverableOpening, phoneCityDayMarker(cityDay)].filter(Boolean).join("\n"),
     });
 
+    call.cityDay = cityDay;
     call.recoverableOpening = true;
     ringingCalls.delete(ctx.chat.id);
     activeCalls.set(ctx.chat.id, call);
@@ -1524,7 +1575,7 @@ const characters = uniqueCharacters;
       call.encounterId = disclosure.encounterId;
       try {
         await db("calls", { id: "eq." + call.id, chat_id: "eq." + ctx.chat.id }, "PATCH", {
-          context: [call.callContext, recoverableOpening, encounterMarker(disclosure.encounterId)].filter(Boolean).join("\n"),
+          context: [call.callContext, recoverableOpening, encounterMarker(disclosure.encounterId), phoneCityDayMarker(call.cityDay)].filter(Boolean).join("\n"),
         });
       } catch {
         console.warn("Could not save phone encounter marker; saved reply remains in the transcript");
@@ -1797,7 +1848,7 @@ const characters = uniqueCharacters;
       if (!call || String(call.id) !== String(expectedCallId)) return false;
       if (call.storyHandoffStoryId && String(call.storyHandoffStoryId) !== String(story.id)) return false;
       const marker = "[phone_story_handoff:" + String(story.id) + "]";
-      const context = [String(call.callContext || "").trim(), call.recoverableOpening && recoverableOpening, call.encounterId && encounterMarker(call.encounterId), call.selectedEncounter && selectedEncounterMarker, marker].filter(Boolean).join("\n");
+      const context = [String(call.callContext || "").trim(), call.recoverableOpening && recoverableOpening, call.encounterId && encounterMarker(call.encounterId), call.selectedEncounter && selectedEncounterMarker, phoneCityDayMarker(call.cityDay), marker].filter(Boolean).join("\n");
       const written = await db("calls", {
         id: "eq." + String(call.id),
         chat_id: "eq." + String(chatId),
