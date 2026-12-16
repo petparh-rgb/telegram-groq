@@ -183,6 +183,9 @@ test("home-screen app assets are same-origin, bounded and never expose world dat
     const html=await web.text();
     assert.match(html, /rel="manifest" href="\/city-web\/manifest.webmanifest"/);
     assert.match(html, /rel="apple-touch-icon" href="\/city-web\/icon-180.png"/);
+    assert.match(html, /<form id="city-web-paste-form"[^>]*>\s*<label for="city-web-paste">Код из Telegram<\/label>/);
+    assert.match(html, /id="city-web-paste-submit" type="submit">Войти в Новоленд/);
+    assert.doesNotMatch(html, /Вставить ссылку вручную/);
     assert.match(web.headers.get("content-security-policy"), /manifest-src 'self'/);
     const mini=await fetch(url+"/city-app");
     const miniHtml=await mini.text();
@@ -264,8 +267,9 @@ test("Telegram copies a fresh standalone code without opening Safari; denied cli
   const to=cityMiniScript.indexOf('  byId("city-web-pair-open").addEventListener("click"',from);
   assert.ok(from>=0&&to>from);
   for(const deny of [false,true]){
-    const nodes=new Map(), copied=[], timers=[];
-    const proof="a".repeat(43), path="/city-web#pair="+proof;
+    const nodes=new Map(), copied=[], timers=[], events={};
+    const document={hidden:true,addEventListener:(k,v)=>{events[k]=v;}};
+    const proof="a".repeat(43), path="/city-web#pair="+proof, updated="/city-web#pair="+"b".repeat(43);
     const byId=id=>{
       if(!nodes.has(id))nodes.set(id,{
         hidden:true,value:"",attributes:{},callbacks:{},
@@ -277,9 +281,9 @@ test("Telegram copies a fresh standalone code without opening Safari; denied cli
     };
     let requests=0;
     runInNewContext(cityMiniScript.slice(from,to),{
-      byId,webSurface:false,webPairPending:false,hasCityIdentity:()=>true,data:{webAvailable:true},
-      cityFetch:async p=>{assert.equal(p,"/city-web-pair-link");requests++;return {ok:true,json:async()=>({path})};},
-      cityAuthHeaders:()=>({}),isCityPairPath:p=>p===path,
+      byId,document,webSurface:false,webPairPending:false,hasCityIdentity:()=>true,data:{webAvailable:true},
+      cityFetch:async p=>{assert.equal(p,"/city-web-pair-link");requests++;return {ok:true,json:async()=>({path:requests===1?path:updated,expiresIn:300})};},
+      cityAuthHeaders:()=>({}),isCityPairPath:p=>p===path||p===updated,
       navigator:{clipboard:{writeText:async v=>{if(deny)throw Error("denied");copied.push(v);}}},
       setTimeout:fn=>timers.push(fn),clearTimeout:()=>{},
     });
@@ -292,8 +296,61 @@ test("Telegram copies a fresh standalone code without opening Safari; denied cli
     assert.equal(field.hidden,!deny);
     assert.equal(field.value,deny?proof:"");
     if(deny)assert.equal(field.selected,true);
-    timers[0]();
+    await timers[0]();
+    assert.equal(requests,1);
     assert.equal(field.value,"");
     assert.equal(byId("city-web-pair-copy").hidden,true);
+    document.hidden=false;
+    await events.visibilitychange();
+    assert.equal(requests,1);
+    byId("settings-panel").hidden=false;
+    byId("city-web-pair-settings").hidden=false;
+    await events.visibilitychange();
+    assert.equal(requests,2);
+    assert.equal(byId("city-web-pair-open").getAttribute("href"),updated);
+    assert.deepEqual(copied,deny?[]:[proof]);
+    await timers[1]();
+    assert.equal(requests,3);
   }
+});
+
+test("visible standalone entry shows progress, recovery and success without changing its login protocol", async () => {
+  const {runInNewContext}=await import("node:vm");
+  const {cityMiniScript}=await import("../src/city-mini-page.js");
+  const from=cityMiniScript.indexOf("  async function openStandaloneCity(");
+  const to=cityMiniScript.indexOf("  const isCityPairPath=",from);
+  assert.ok(from>=0&&to>from);
+  const nodes=new Map(), calls=[], proof="a".repeat(43);
+  const byId=id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);};
+  let exchange, session=401, opened=0;
+  const submit=runInNewContext(cityMiniScript.slice(from,to)+"\nopenStandaloneCity",{
+    byId,webSurface:true,webAuthenticated:false,webAuthenticating:false,
+    window:{location:{hash:""},history:{replaceState(){}}},
+    AbortController,setTimeout,clearTimeout,load:()=>{opened++;},
+    fetch:async(path,options)=>{
+      calls.push(path);
+      if(path==="/city-web-exchange"){
+        assert.equal(JSON.parse(options.body).proof,proof);
+        return new Promise(resolve=>{exchange=resolve;});
+      }
+      return {ok:session===200,status:session};
+    },
+  });
+  const first=submit(proof);
+  assert.equal(byId("city-web-paste-submit").disabled,true);
+  assert.equal(byId("city-web-paste-status").textContent,"Проверяем код…");
+  exchange({ok:false,status:401});
+  await first;
+  assert.match(byId("city-web-paste-status").textContent,/истёк.*Telegram/);
+  assert.equal(byId("city-web-paste-submit").disabled,false);
+  assert.equal(opened,0);
+
+  session=200;
+  const second=submit(proof);
+  exchange({ok:true,status:200});
+  await second;
+  assert.equal(opened,1);
+  assert.equal(byId("city-web-gate").hidden,true);
+  assert.equal(byId("city-shell").hidden,false);
+  assert.deepEqual(calls,["/city-web-exchange","/city-web-session","/city-web-exchange","/city-web-session"]);
 });
