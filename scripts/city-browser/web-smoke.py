@@ -381,7 +381,7 @@ def exercise(driver, engine, fixture):
     web.locator("#story-full-toggle").tap()
     rc,replayed=make_page()
     replayed.goto(origin+path,wait_until="domcontentloaded")
-    expect(replayed.locator("#city-web-gate-status")).to_contain_text("уже использован или истёк")
+    expect(replayed.locator("#city-web-paste-status")).to_contain_text("уже использован или истёк")
     expect(replayed.locator("#city-shell")).to_be_hidden()
     assert not rc.cookies()
     # Recreate an installed app's cookie jar; a fresh authorized link can be
@@ -390,7 +390,8 @@ def exercise(driver, engine, fixture):
     pasted.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true});")
     pasted.goto(origin+manifest["start_url"],wait_until="domcontentloaded")
     expect(pasted.locator("#city-web-gate-status")).to_contain_text("пока нет входа")
-    pasted.locator(".city-web-pair-form summary").tap()
+    expect(pasted.get_by_label("Код из Telegram")).to_be_visible()
+    expect(pasted.get_by_role("button", name="Войти в Новоленд")).to_be_visible()
     pasted.locator("#city-web-paste-submit").tap()
     expect(pasted.locator("#city-web-paste-status")).to_contain_text("Сначала вставь")
     pasted.locator("#city-web-paste").fill("https://unrelated.test/city-web#pair="+"x"*43)

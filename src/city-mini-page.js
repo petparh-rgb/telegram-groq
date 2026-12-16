@@ -668,14 +668,21 @@ export const cityMiniWebHtml = cityMiniHtml
 <style>
 body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
 .city-web-install-guide,.city-web-pair-form{margin:12px 0}
-.city-web-pair-form input{width:100%;margin-top:5px;font-size:16px}
+.city-web-surface .city-web-gate{margin-top:clamp(12px,7vh,60px);padding:clamp(16px,5vw,24px)}
+.city-web-pair-form label{display:block;font-weight:650}
+.city-web-pair-form input{display:block;box-sizing:border-box;width:100%;margin-top:6px;min-height:44px;font-size:16px}
+.city-web-pair-form button{width:100%;min-height:48px}
+.city-web-pair-form p:empty,.city-web-gate #city-web-gate-status:empty{display:none}
+.city-web-gate #city-web-recheck{margin-top:0}
 </style>`)
-  .replace('<button id="city-web-recheck"',`<details class="city-web-pair-form">
-<summary>Вставить ссылку вручную</summary><p>В Telegram открой «Город» → «Настройки» → «Получить код для входа» → «Скопировать код для иконки iPhone». Вставь код здесь. Не пересылай его.</p>
-<form id="city-web-paste-form" novalidate>
-<label>Одноразовая ссылка или код<input id="city-web-paste" type="text" maxlength="512" autocapitalize="off" autocomplete="off" spellcheck="false" required></label>
-<button id="city-web-paste-submit" type="submit">Войти</button><p class="muted" id="city-web-paste-status" role="status"></p>
-</form></details><button id="city-web-recheck"`)
+  .replace('<p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Получить код для входа».</p>', '')
+  .replace('<button id="city-web-recheck"',`<form id="city-web-paste-form" class="city-web-pair-form" novalidate>
+<label for="city-web-paste">Код из Telegram</label>
+<input id="city-web-paste" type="text" maxlength="512" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-describedby="city-web-paste-help city-web-paste-status" required>
+<button id="city-web-paste-submit" type="submit">Войти в Новоленд</button>
+<p class="muted" id="city-web-paste-status" role="status"></p>
+<p id="city-web-paste-help">Telegram → Город → Настройки → Получить код для входа. Скопируй код для иконки iPhone и вставь сюда. Одноразовая ссылка тоже подойдёт.</p>
+</form><button id="city-web-recheck"`)
   .replace('<button id="city-web-logout"',`<details class="city-web-install-guide" id="city-web-install-guide" hidden>
 <summary>Добавить Новоленд на экран iPhone</summary>
 <p>В Safari нажми «Поделиться» → «На экран Домой». Если есть переключатель «Открывать как веб-приложение», оставь его включённым.</p>
@@ -728,59 +735,84 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   async function openStandaloneCity(pastedProof=null){
     if(!webSurface||webAuthenticating||webAuthenticated)return;
     const hint=byId("city-web-gate-status"),retry=byId("city-web-recheck");
-    const pasteButton=byId("city-web-paste-submit");
-    webAuthenticating=true;pasteButton.disabled=true;
-    hint.textContent="Проверяем вход…";retry.hidden=true;
+    const button=byId("city-web-paste-submit"),input=byId("city-web-paste"),status=byId("city-web-paste-status");
+    const fragment=String(window.location.hash||"");
+    const proof=pastedProof||/^#pair=([A-Za-z0-9_-]{43})$/.exec(fragment)?.[1];
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    webAuthenticating=true;button.disabled=true;input.readOnly=true;
+    button.textContent=proof?"Проверяем код…":"Войти в Новоленд";
+    status.textContent=proof?"Проверяем код…":"";
+    hint.textContent=proof?"":"Проверяем вход…";retry.hidden=true;
+    let exchanged=false;
     try{
-      const fragment=String(window.location.hash||"");
-      const proof=pastedProof||/^#pair=([A-Za-z0-9_-]{43})$/.exec(fragment)?.[1];
       if(fragment)window.history.replaceState(null,"","/city-web");
       if(proof){
-        const exchanged=await fetch("/city-web-exchange",{method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({proof}),credentials:"same-origin",cache:"no-store"});
-        if(exchanged.status>=500)throw Error(String(exchanged.status));
+        const result=await fetch("/city-web-exchange",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({proof}),credentials:"same-origin",cache:"no-store",signal:controller.signal});
+        if(!result.ok&&result.status!==401)throw Error(String(result.status));
+        exchanged=result.ok;
       }
-      const session=await fetch("/city-web-session",{credentials:"same-origin",cache:"no-store"});
+      const session=await fetch("/city-web-session",{credentials:"same-origin",cache:"no-store",signal:controller.signal});
       if(!session.ok){
         if(session.status!==401&&session.status!==403)throw Error(String(session.status));
-        hint.textContent=proof?"Код уже использован или истёк. Получи новый в Telegram.":"Для этого устройства пока нет входа.";
-        if(proof)byId("city-web-paste-status").textContent=hint.textContent;
+        if(proof){
+          input.value="";
+          status.textContent=exchanged?"Код принят, но вход не сохранился. Получи новый код в настройках «Города» в Telegram.":"Код неверный, уже использован или истёк. Получи новый: Telegram → Город → Настройки → Получить код для входа.";
+        }else hint.textContent="Для этого устройства пока нет входа.";
         return;
       }
       webAuthenticated=true;
+      input.value="";
       byId("city-web-gate").hidden=true;byId("city-shell").hidden=false;
       void load();
-    }catch{hint.textContent="Не удалось проверить вход. Попробуй ещё раз.";if(pastedProof)byId("city-web-paste-status").textContent=hint.textContent;}
-    finally{webAuthenticating=false;pasteButton.disabled=false;retry.hidden=webAuthenticated;}
+    }catch{
+      const failure="Не удалось проверить вход. Проверь интернет и попробуй ещё раз.";
+      if(proof)status.textContent=failure;else hint.textContent=failure;
+    }finally{
+      clearTimeout(timeout);
+      webAuthenticating=false;button.disabled=false;input.readOnly=false;
+      button.textContent="Войти в Новоленд";retry.hidden=webAuthenticated;
+    }
   }
   const isCityPairPath=path=>typeof path==="string"&&path.startsWith("/city-web#pair=")&&
-    /^[A-Za-z0-9_-]{32,100}$/.test(path.slice("/city-web#pair=".length));
+    /^[A-Za-z0-9_-]{43}$/.test(path.slice("/city-web#pair=".length));
   let webPairTimer;
+  let webPairExpires=0,webPairAuto=false;
+  const canRefreshWebPair=()=>!webSurface&&!document.hidden&&!byId("settings-panel").hidden&&!byId("city-web-pair-settings").hidden;
   function clearWebPair(){
     const link=byId("city-web-pair-open"),copy=byId("city-web-pair-copy"),code=byId("city-web-pair-code");
-    clearTimeout(webPairTimer);link.hidden=true;link.removeAttribute("href");
+    clearTimeout(webPairTimer);webPairExpires=0;link.hidden=true;link.removeAttribute("href");
     copy.hidden=true;code.hidden=true;code.value="";
+  }
+  function refreshWebPairIfDue(){
+    if(!webPairAuto||webPairPending||Date.now()<webPairExpires||!canRefreshWebPair())return;
+    return requestWebPair();
   }
   async function requestWebPair(){
     if(webSurface||!hasCityIdentity()||data?.webAvailable!==true||webPairPending)return;
     webPairPending=true;
     const button=byId("city-web-pair-request"),hint=byId("city-web-pair-status"),link=byId("city-web-pair-open");
     button.disabled=true;clearWebPair();
-    hint.textContent="Готовим одноразовую ссылку…";
+    hint.textContent="Готовим одноразовый код…";
     try{
       const response=await cityFetch("/city-web-pair-link",{method:"POST",headers:cityAuthHeaders(),cache:"no-store"});
       if(!response.ok)throw Error(String(response.status));
-      const {path}=await response.json();
-      if(!isCityPairPath(path))throw Error("Invalid link");
+      const {path,expiresIn}=await response.json();
+      if(!isCityPairPath(path)||!Number.isInteger(expiresIn)||expiresIn<1||expiresIn>300)throw Error("Invalid link");
       link.setAttribute("href",path);link.hidden=false;
-      byId("city-web-pair-copy").hidden=false;
-      hint.textContent="Для иконки iPhone скопируй код, не открывая веб-версию. Код действует 5 минут.";
+      byId("city-web-pair-copy").hidden=false;webPairAuto=true;
+      hint.textContent="Код одноразовый и действует 5 минут. Пока эти настройки открыты, он обновится сам. Для входа с иконки iPhone скопируй код, не открывая веб-версию.";
+      webPairExpires=Date.now()+expiresIn*1000;
       webPairTimer=setTimeout(()=>{
         clearWebPair();
-        hint.textContent="Срок кода истёк. Получи новый.";
-      },5*60*1000);
-    }catch{hint.textContent="Не удалось получить ссылку. Попробуй ещё раз.";}
-    finally{webPairPending=false;button.disabled=false;}
+        hint.textContent="Срок кода истёк.";
+        return refreshWebPairIfDue();
+      },expiresIn*1000);
+    }catch{
+      webPairAuto=false;
+      hint.textContent="Не удалось получить код. Нажми «Получить код для входа» ещё раз.";
+    }finally{webPairPending=false;button.disabled=false;}
   }
   byId("city-web-recheck").addEventListener("click",()=>void openStandaloneCity());
   if(webSurface)byId("city-web-paste-form").addEventListener("submit",event=>{
@@ -788,27 +820,27 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(webAuthenticating)return;
     const input=byId("city-web-paste"),proof=readCityPairInput(input.value,window.location.origin);
     if(!proof){
-      byId("city-web-paste-status").textContent=input.value.trim()?"В этом тексте нет кода входа. Скопируй код из настроек «Города» в Telegram.":"Сначала вставь одноразовый код.";
+      byId("city-web-paste-status").textContent=input.value.trim()?"В этом тексте нет кода входа. Скопируй код из настроек «Города» в Telegram.":"Сначала вставь одноразовый код из Telegram.";
       input.focus();
       return;
     }
-    byId("city-web-paste-status").textContent="";
-    input.value="";
     void openStandaloneCity(proof);
   });
   if(webSurface)window.addEventListener("hashchange",()=>{
     if(webAuthenticated){if(window.location.hash)window.history.replaceState(null,"","/city-web");}
     else void openStandaloneCity();
   });
+  if(!webSurface)document.addEventListener?.("visibilitychange",refreshWebPairIfDue);
   byId("city-web-pair-request").addEventListener("click",requestWebPair);
   byId("city-web-pair-copy").addEventListener("click",async()=>{
     const link=byId("city-web-pair-open"),field=byId("city-web-pair-code"),hint=byId("city-web-pair-status");
     const path=link.getAttribute("href");
     if(!isCityPairPath(path))return;
+    if(Date.now()>=webPairExpires){refreshWebPairIfDue();return;}
     const code=path.slice("/city-web#pair=".length);
     try{
       await navigator.clipboard.writeText(code);
-      if(link.getAttribute("href")===path)hint.textContent="Код скопирован. Открой Новоленд с иконки и выбери «Вставить ссылку вручную».";
+      if(link.getAttribute("href")===path)hint.textContent="Код скопирован. Открой Новоленд с иконки, вставь код и нажми «Войти в Новоленд».";
     }catch{
       if(link.getAttribute("href")!==path)return;
       field.value=code;field.hidden=false;field.focus();field.select();
@@ -819,6 +851,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(webSurface||typeof app?.openLink!=="function")return;
     const path=byId("city-web-pair-open").getAttribute("href");
     if(isCityPairPath(path)){
+      if(Date.now()>=webPairExpires){event.preventDefault();refreshWebPairIfDue();return;}
       try{app.openLink(window.location.origin+path);event.preventDefault();}catch{ /* The link still works as a normal anchor. */ }
     }
   });
@@ -5180,6 +5213,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     for(const key of navKeys)byId(key).setAttribute("aria-selected",String(key===(id==="calendar"?"map-tab":id==="bank-tab"?bankBack:id)));
     moreToggle.setAttribute("aria-selected",String(id==="settings-tab"||id==="journal"||id==="bank-tab"&&bankBack==="settings-tab"));
     for(const [key,panel] of [["map-tab","map-panel"],["characters-tab","characters-panel"],["stories-tab","stories-panel"],["phone-tab","phone-panel"],["bank-tab","city-bank-panel"],["settings-tab","settings-panel"]])byId(panel).hidden=id!==key;
+    if(id==="settings-tab"&&!webSurface)refreshWebPairIfDue();
     byId("list-panel").hidden=!["journal","calendar"].includes(id);
     byId("screen-title").textContent=({"map-tab":"Новоленд","characters-tab":"Персонажи","stories-tab":"Истории","phone-tab":"Телефон","bank-tab":"Игровой банк","journal":"Журнал","calendar":"События","settings-tab":"Настройки"})[id];
     if(id==="journal"||id==="calendar"){byId("list-title").textContent=id==="calendar"?"Планы города":"Журнал перемещений";loadList(id);}
