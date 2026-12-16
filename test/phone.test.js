@@ -39,7 +39,7 @@ function makeHarness({
     call_messages: [],
     messages: storyMessages.map((row) => ({ ...row })),
   };
-  let nextId = 1;
+  let nextId = 1 + Math.max(0, ...Object.values(tables).flat().map(row => Number(/^generated-(\d+)$/u.exec(row.id)?.[1]) || 0));
   const replies = [];
   const sentMessages = [];
   const editedReplyMarkup = [];
@@ -85,6 +85,17 @@ function makeHarness({
     let result = rows.filter((row) =>
       Object.entries(normalizedParams).every(([key, value]) => {
         if (["select", "order", "limit"].includes(key)) return true;
+        if (key === "id" && String(value).startsWith("neq.")) return String(row.id) !== String(value).slice(4);
+        if (key === "context" && String(value).startsWith("like.*")) return String(row.context || "").includes(String(value).slice(6, -1));
+        if (key === "or" && params.select === "id,call_messages!inner(id)") {
+          const field = row.call_type === "incoming" ? "caller_id" : "receiver_id";
+          return !!row[field] && String(value).includes("call_type.eq." + row.call_type + "," + field + ".eq." + row[field] + ")");
+        }
+        if (key === "call_messages.speaker_type" || key === "call_messages.character_id") {
+          const field = key.split(".")[1];
+          return tables.call_messages.some(turn => turn.call_id === row.id && String(turn[field]) === String(value).slice(3));
+        }
+        if (key === "call_messages.limit") return true;
         if (key==="status"&&String(value).startsWith("in.(")) {
           return String(value).slice(4,-1).split(",").includes(row.status);
         }
@@ -1709,4 +1720,69 @@ test("City phone retains Sofia's emotional register on a strong cue, without for
   assert.ok(await h.phone.runMiniMessage(h.ctx,call.id,cue.content,h.tables.call_messages.at(-1).id));
   assert.equal(h.tables.call_messages.at(-1).content,"Блядь, как я рада за нас!");
   assert.ok(h.requests.some(request=>request.messages.at(-1).content.includes("тепло относится к Максу")));
+});
+
+const sofiaRepeatFixture = { id:"sofia-test", name:"София", age:23 };
+const phoneDayClock = day => ({revision:0,rate:12,paused:true,realAnchorMs:Date.now(),cityAnchorMs:Date.parse(day)});
+const firstPhoneTurn = h => h.tables.call_messages.at(-1)?.content;
+
+test("Sofia greets once in ten calls on the same City day, across phone process restart and player accounts", async () => {
+  let day = "2030-01-03T22:00:00Z";
+  const sharedTables = {calls:[],call_messages:[],messages:[]};
+  const options = {characters:[sofiaRepeatFixture],sharedTables,getCallCityClock:async()=>phoneDayClock(day),normalizeChatId:()=>"shared-max",story:null};
+  let h = makeHarness(options);
+  const openings = [];
+  for(let i=0;i<10;i++){
+    if(i===5)h=makeHarness({...options,chatId:456});
+    assert.equal(await h.phone.runMiniAction(h.ctx,"start",sofiaRepeatFixture.id),true);
+    openings.push(firstPhoneTurn(h));
+    assert.equal(await h.phone.runMiniAction(h.ctx,"hangup",sharedTables.calls.at(-1).id),true);
+  }
+  assert.match(openings[0],/^Привет/u);
+  assert.equal(new Set(openings).size,10);
+  assert.ok(openings.slice(1).every(text=>!/(?:привет|здравствуй|добрый день|алло)/iu.test(text)));
+  day = "2030-01-04T00:01:00Z";
+  assert.equal(await h.phone.runMiniAction(h.ctx,"start",sofiaRepeatFixture.id),true);
+  assert.match(firstPhoneTurn(h),/^Привет/u);
+});
+
+test("Sofia does not count a missed call or an interrupted opening, and preserves callback reason", async () => {
+  const day = "2030-01-03";
+  const getCallCityClock = async()=>phoneDayClock(day+"T12:00Z");
+  const missed = {id:"missed-call",chat_id:123,caller_id:sofiaRepeatFixture.id,call_type:"incoming",status:"missed",
+    started_at:new Date(Date.now()-10_000).toISOString(),context:"Обсудить расписание фонда"};
+  const unfinished = {id:"unfinished",chat_id:123,receiver_id:sofiaRepeatFixture.id,call_type:"outgoing",status:"completed",
+    started_at:missed.started_at,context:"[city-phone-day:"+day+"]"};
+  const h=makeHarness({characters:[sofiaRepeatFixture],calls:[missed,unfinished],story:null,getCallCityClock});
+  assert.equal(await h.phone.runMiniAction(h.ctx,"start",sofiaRepeatFixture.id),true);
+  assert.match(firstPhoneTurn(h),/^Привет/u);
+  assert.equal(await h.phone.runMiniAction(h.ctx,"hangup",h.tables.calls.at(-1).id),true);
+  assert.equal(await h.phone.runMiniAction(h.ctx,"callback",missed.id),true);
+  assert.match(firstPhoneTurn(h),/спасибо, что перезвонил.*расписание фонда/iu);
+  assert.doesNotMatch(firstPhoneTurn(h),/city-phone-day/u);
+});
+
+test("restoring an already-connected same-day Sofia call keeps a natural opening after an interrupted save", async () => {
+  const options={characters:[sofiaRepeatFixture],story:null,getCallCityClock:async()=>phoneDayClock("2030-01-03T10:00Z")};
+  const first=makeHarness(options);
+  assert.equal(await first.phone.runMiniAction(first.ctx,"start",sofiaRepeatFixture.id),true);
+  assert.equal(await first.phone.runMiniAction(first.ctx,"hangup",first.tables.calls.at(-1).id),true);
+  const interrupted=makeHarness({...options,sharedTables:first.tables,failOpeningWrite:true});
+  await assert.rejects(interrupted.phone.runMiniAction(interrupted.ctx,"start",sofiaRepeatFixture.id),/opening write interrupted/u);
+  const currentId=first.tables.calls.at(-1).id;
+  const restarted=makeHarness({...options,sharedTables:first.tables});
+  assert.equal(await restarted.phone.recoverActiveGreeting(123,currentId),true);
+  assert.equal(firstPhoneTurn(restarted),"Да, Макс?");
+  assert.equal(await restarted.phone.recoverActiveGreeting(123,currentId),false);
+});
+
+test("Sofia's accepted incoming call counts on the City day it was answered", async () => {
+  const h=makeHarness({characters:[sofiaRepeatFixture],story:null,getCallCityClock:async()=>phoneDayClock("2030-01-03T00:01Z"),
+    calls:[{id:"sofia-ringing",chat_id:123,caller_id:sofiaRepeatFixture.id,call_type:"incoming",status:"ringing",
+      started_at:new Date().toISOString(),context:"Обсудить расписание фонда"}]});
+  assert.equal(await h.phone.runMiniAction(h.ctx,"accept","sofia-ringing"),true);
+  assert.match(h.tables.calls[0].context,/\[city-phone-day:2030-01-03\]/u);
+  assert.equal(await h.phone.runMiniAction(h.ctx,"hangup","sofia-ringing"),true);
+  assert.equal(await h.phone.runMiniAction(h.ctx,"start",sofiaRepeatFixture.id),true);
+  assert.equal(firstPhoneTurn(h),"Да, Макс?");
 });
