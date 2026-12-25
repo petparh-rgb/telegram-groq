@@ -390,7 +390,7 @@ def exercise(driver, engine, fixture):
     pasted.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true});")
     pasted.goto(origin+manifest["start_url"],wait_until="domcontentloaded")
     expect(pasted.locator("#city-web-gate-status")).to_contain_text("пока нет входа")
-    expect(pasted.get_by_label("Код из Telegram")).to_be_visible()
+    expect(pasted.get_by_label("Код доступа")).to_be_visible()
     expect(pasted.get_by_role("button", name="Войти в Новоленд")).to_be_visible()
     pasted.locator("#city-web-paste-submit").tap()
     expect(pasted.locator("#city-web-paste-status")).to_contain_text("Сначала вставь")

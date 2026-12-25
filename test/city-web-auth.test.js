@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { Readable } from "node:stream";
@@ -62,6 +62,47 @@ test("pair links are random, bounded, scoped, one-shot and short-lived", () => {
   now = CITY_WEB_PAIR_TTL_MS;
   assert.equal(auth.exchange(proofOf(b)), null);
   assert.ok(auth.issue(456));
+});
+
+test("private direct code grants only the configured allowed player and is reusable, never a request-selected identity", () => {
+  const proof = "r".repeat(43);
+  const directAccessHash = createHash("sha256").update(proof).digest("base64url");
+  const grants = new Set([123, 456]);
+  const auth = createAuth({ directAccessHash, directUserId: 123, allowedUsers: grants });
+  assert.equal(auth.exchange("z".repeat(43)), null);
+  const cookie = value(auth.exchange(proof));
+  assert.equal(auth.identify(cookie), 123);
+  assert.equal(auth.identify(value(auth.exchange(proof))), 123);
+  assert.equal(createAuth({directAccessHash, directUserId:789}).exchange(proof), null);
+  assert.equal(createAuth({directAccessHash:"bad", directUserId:123}).exchange(proof), null);
+  assert.equal(createAuth({directUserId:123}).exchange(proof), null);
+  grants.delete(123);
+  assert.equal(auth.exchange(proof), null);
+  assert.equal(auth.identify(cookie), null);
+});
+
+test("web exchange accepts a private direct code without Telegram and keeps unauthenticated city API closed", async () => {
+  const proof = "r".repeat(43);
+  const directAccessHash = createHash("sha256").update(proof).digest("base64url");
+  const visits = [];
+  const handler = createCityMiniHandler({webAccessEnabled:true,webOrigin:origin,botToken:token,allowedUsers,
+    directAccessHash,directUserId:123,loadState:async id => {
+      visits.push(id);
+      return {view:{location:{id:"center",links:[]}},visitors:[]};
+    }});
+  await serve(handler, async url => {
+    const headers = {Origin:origin,"Sec-Fetch-Site":"same-origin","Content-Type":"application/json"};
+    const exchange = (code, h=headers) => fetch(url+"/city-web-exchange",{method:"POST",headers:h,body:JSON.stringify({proof:code})});
+    assert.equal((await fetch(url+"/city-api")).status,401);
+    assert.equal((await exchange(proof,{...headers,Origin:"https://other.example.test"})).status,403);
+    assert.equal((await exchange("z".repeat(43))).status,401);
+    const result = await exchange(proof);
+    assert.equal(result.status,200);
+    const cookie = value(result.headers.get("set-cookie"));
+    assert.equal((await fetch(url+"/city-web-session",{headers:{Cookie:cookie}})).status,200);
+    assert.equal((await fetch(url+"/city-api",{headers:{Cookie:cookie}})).status,200);
+    assert.deepEqual(visits,[123]);
+  });
 });
 
 test("web sessions reject tampering, duplicate cookies, expired or revoked subjects and other origin audiences", () => {
@@ -183,7 +224,7 @@ test("home-screen app assets are same-origin, bounded and never expose world dat
     const html=await web.text();
     assert.match(html, /rel="manifest" href="\/city-web\/manifest.webmanifest"/);
     assert.match(html, /rel="apple-touch-icon" href="\/city-web\/icon-180.png"/);
-    assert.match(html, /<form id="city-web-paste-form"[^>]*>\s*<label for="city-web-paste">Код из Telegram<\/label>/);
+    assert.match(html, /<form id="city-web-paste-form"[^>]*>\s*<label for="city-web-paste">Код доступа<\/label>/);
     assert.match(html, /id="city-web-paste-submit" type="submit">Войти в Новоленд/);
     assert.doesNotMatch(html, /Вставить ссылку вручную/);
     assert.match(web.headers.get("content-security-policy"), /manifest-src 'self'/);
