@@ -31,3 +31,14 @@ test("journal rejects unregistered worlds and failed reads", async () => {
   const invalid = createCityJournal({resolveWorldId:async () => "a",db:async () => null});
   await assert.rejects(() => invalid(1), /Invalid movement journal/);
 });
+
+test("web journal accepts a larger bounded recent window but normal callers keep fifteen",async()=>{
+  const counts=[];
+  const read=createCityJournal({resolveWorldId:async()=>"world-a",db:async(_table,params)=>{
+    counts.push(params.limit);
+    return Array.from({length:60},(_,i)=>({world_id:"world-a",from_location_id:"home",to_location_id:"cafe",occurred_at:new Date(1760000000000-i*60000).toISOString()}));
+  }});
+  assert.equal((await read(1)).length,15);
+  assert.equal((await read(1,{limit:80})).length,50);
+  assert.deepEqual(counts,["15","50"]);
+});
