@@ -27,6 +27,7 @@ function cookieValue(header, name) {
 
 export function createCityWebAuth({
   enabled = false, origin: candidateOrigin, botToken, allowedUsers, now = Date.now, pairLimit = 64,
+  directAccessHash, directUserId,
 } = {}) {
   const origin = configuredOrigin(candidateOrigin);
   if (enabled !== true || !origin || typeof botToken !== "string" || !botToken ||
@@ -35,6 +36,11 @@ export function createCityWebAuth({
   const sign = payload => createHmac("sha256", key).update(payload).digest();
   const allowed = id => Number.isSafeInteger(id) && id > 0 && allowedUsers.has(id);
   const links = new Map();
+  // Optional high-entropy private access code: only its SHA-256 digest is configured.
+  // It can grant the existing shared player identity, never an identity from the request.
+  const directDigest = typeof directAccessHash === "string" && proofPattern.test(directAccessHash) &&
+    Buffer.from(directAccessHash, "base64url").toString("base64url") === directAccessHash
+      ? Buffer.from(directAccessHash, "base64url") : null;
 
   function issue(id) {
     if (!allowed(id)) return null;
@@ -51,12 +57,19 @@ export function createCityWebAuth({
     if (typeof proof !== "string" || !proofPattern.test(proof)) return null;
     const hash = pairHash(proof);
     const entry = links.get(hash);
-    if (!entry) return null;
-    links.delete(hash);
     const time = now();
-    if (entry.expires <= time || !allowed(entry.id)) return null;
+    let id;
+    if (entry) {
+      links.delete(hash);
+      if (entry.expires <= time || !allowed(entry.id)) return null;
+      id = entry.id;
+    } else {
+      if (!directDigest || !allowed(directUserId) ||
+        !timingSafeEqual(Buffer.from(hash, "base64url"), directDigest)) return null;
+      id = directUserId;
+    }
     const expires = Math.floor(time / 1000) + CITY_WEB_SESSION_TTL_SECONDS;
-    const payload = entry.id + "." + expires + "." + randomBytes(16).toString("base64url");
+    const payload = id + "." + expires + "." + randomBytes(16).toString("base64url");
     const value = payload + "." + sign(payload).toString("base64url");
     return CITY_WEB_COOKIE + "=" + value + "; Max-Age=" + CITY_WEB_SESSION_TTL_SECONDS + "; " + cookieAttributes;
   }

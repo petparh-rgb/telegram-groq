@@ -71,8 +71,8 @@ export function projectParticipationControls(p){
  return {locationId:p.locationId,actions,...(allowed?{offer:{characterId:offer.characterId,action:offer.action,reason:offer.reason,offerId:offer.offerId}}:{})};
 }
 
-export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, npcOpening, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, loadStoryBackdrop, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, cityText, cityFavors, desireAction, clockAction, carAction, commercePhone, playerInvitationAction, citySocial, citySocialArt, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, createResident, hasCharacterCutout, residentPortraitCutouts = false, loadCharacterCutout, webAccessEnabled = false, webOrigin }) {
-  const webAuth = createCityWebAuth({ enabled: webAccessEnabled, origin: webOrigin, botToken, allowedUsers });
+export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveState, npcOpening, meetState, loadCalendar, loadJournal, loadStories, storyAdultDefault = () => false, storyAction, loadStoryTranscript, loadStoryBackdrop, markStoryViewed, storyMessage, loadPhone, phoneAction, phoneMessage, cityText, cityFavors, desireAction, clockAction, carAction, commercePhone, playerInvitationAction, citySocial, citySocialArt, portraitOrigin, visualService, cityOutfits, operatorAccess = () => false, participationEnabled = () => false, isReady = () => true, createResident, hasCharacterCutout, residentPortraitCutouts = false, loadCharacterCutout, webAccessEnabled = false, webOrigin, directAccessHash, directUserId }) {
+  const webAuth = createCityWebAuth({ enabled: webAccessEnabled, origin: webOrigin, botToken, allowedUsers, directAccessHash, directUserId });
   const cutoutFlag=(id,portrait)=>{
     if(typeof loadCharacterCutout!=="function"||typeof id!=="string"||!meetingId.test(id))return {};
     try{return hasCharacterCutout?.(id)===true||(residentPortraitCutouts&&safePortrait(portrait))?{hasCutout:true}:{};}

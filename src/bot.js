@@ -10344,6 +10344,8 @@ const cityTextRuntime=createCityTextRuntime({db,loadRoster:worldId=>loadSchedule
 const cityMiniHandler = createCityMiniHandler({
   botToken: process.env.TELEGRAM_BOT_TOKEN,
   webAccessEnabled: process.env.CITY_WEB_ENABLED === "true",
+  directAccessHash: process.env.CITY_WEB_DIRECT_ACCESS_HASH,
+  directUserId: SHARED_PLAYER_TELEGRAM_ID,
   webOrigin: process.env.CITY_WEB_ORIGIN || cityMiniAppUrl()?.replace(/\/city-app$/, "") || "",
   allowedUsers: ALLOWED_USERS,
   isReady: () => pollingReady,

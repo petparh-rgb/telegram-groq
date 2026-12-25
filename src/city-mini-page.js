@@ -677,11 +677,11 @@ body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding
 </style>`)
   .replace('<p>Чтобы войти с нового устройства, открой «Город» в Telegram и выбери «Настройки → Получить код для входа».</p>', '')
   .replace('<button id="city-web-recheck"',`<form id="city-web-paste-form" class="city-web-pair-form" novalidate>
-<label for="city-web-paste">Код из Telegram</label>
-<input id="city-web-paste" type="text" maxlength="512" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-describedby="city-web-paste-help city-web-paste-status" required>
+<label for="city-web-paste">Код доступа</label>
+<input id="city-web-paste" type="password" maxlength="512" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-describedby="city-web-paste-help city-web-paste-status" required>
 <button id="city-web-paste-submit" type="submit">Войти в Новоленд</button>
 <p class="muted" id="city-web-paste-status" role="status"></p>
-<p id="city-web-paste-help">Telegram → Город → Настройки → Получить код для входа. Скопируй код для иконки iPhone и вставь сюда. Одноразовая ссылка тоже подойдёт.</p>
+<p id="city-web-paste-help">Введи личный код доступа. Можно также получить одноразовый код в Telegram → Город → Настройки → Получить код для входа.</p>
 </form><button id="city-web-recheck"`)
   .replace('<button id="city-web-logout"',`<details class="city-web-install-guide" id="city-web-install-guide" hidden>
 <summary>Добавить Новоленд на экран iPhone</summary>
@@ -758,7 +758,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         if(session.status!==401&&session.status!==403)throw Error(String(session.status));
         if(proof){
           input.value="";
-          status.textContent=exchanged?"Код принят, но вход не сохранился. Получи новый код в настройках «Города» в Telegram.":"Код неверный, уже использован или истёк. Получи новый: Telegram → Город → Настройки → Получить код для входа.";
+          status.textContent=exchanged?"Код принят, но вход не сохранился. Попробуй войти ещё раз.":"Код неверный или одноразовый код уже использован либо истёк. Проверь личный код или получи новый одноразовый код в Telegram.";
         }else hint.textContent="Для этого устройства пока нет входа.";
         return;
       }
@@ -820,7 +820,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     if(webAuthenticating)return;
     const input=byId("city-web-paste"),proof=readCityPairInput(input.value,window.location.origin);
     if(!proof){
-      byId("city-web-paste-status").textContent=input.value.trim()?"В этом тексте нет кода входа. Скопируй код из настроек «Города» в Telegram.":"Сначала вставь одноразовый код из Telegram.";
+      byId("city-web-paste-status").textContent=input.value.trim()?"В этом тексте нет действительного кода доступа.":"Сначала введи код доступа.";
       input.focus();
       return;
     }
