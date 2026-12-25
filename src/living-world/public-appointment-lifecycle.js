@@ -1,4 +1,5 @@
 import {appendResidentInvitationMessages} from "./resident-invitation-messages.js";
+import {proposeResidentSocialFollowUp} from "./resident-social-initiative.js";
 // Canonical public appointments are keyed by world, meeting and participant IDs.
 // Timing, choices and observed attendance are intentionally independent of prose generation.
 import {getCityLocation} from "../city-navigation.js";
@@ -99,10 +100,11 @@ export function advancePublicAppointmentLifecycle({world,worldId,characters,real
  if(allowReoffer)retry=elapsed.sort((a,b)=>b.start-a.start).find(({row,start})=>
   !away.some(id=>id===row.hostId||id===row.guestId)&&!rows.some(other=>other?.id!==row.id&&samePair(row,other)&&
     (date(other.createdAt)>=date(row.createdAt)||["pending","expired"].includes(other.status)&&date(other.plan?.starts_at)>=start-3*D)));
- if(!responses.length&&!expiredPending&&!retry)return out;
+ const followUp=allowReoffer&&!retry?proposeResidentSocialFollowUp({world:out,worldId,characters,cityMs,realMs,outcomes:[...stored,...fresh]}):null;
+ if(!responses.length&&!expiredPending&&!retry&&!followUp)return out;
  const step=(proposals=[])=>advancePublicInvitations({ledger:world.living_world_public_invitations,plans:world.public_group_plans,
   proposals,responses,characters,now:new Date(cityMs),occupiedIds:[]});
- let result=step(),replacement=null;
+ let result=step(followUp?[followUp]:[]),replacement=null;
  if(retry&&result.valid){
   const start=Math.ceil((cityMs+3*H)/(30*M))*30*M,duration=date(retry.plan.ends_at)-date(retry.plan.starts_at);
   for(let at=start;at+duration<=cityMs+D;at+=30*M){
