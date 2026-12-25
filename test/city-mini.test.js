@@ -100,7 +100,7 @@ test("calendar and journal require signed identity and expose only bounded publi
       assert.equal(id,123);reads++;
       return [{name:"Тест",locationName:"Парк",activity:"Прогулка",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z",characterId:"hidden"}];
     },
-    loadJournal:async id=>{assert.equal(id,123);reads++;return Array.from({length:20},(_,i)=>"move "+i);},
+    loadJournal:async (id,options)=>{assert.equal(id,123);assert.equal(options.limit,50);reads++;return Array.from({length:70},(_,i)=>"move "+i);},
   });
   const server=createHealthServer(()=>({ready:true}),handler);
   server.listen(0,"127.0.0.1");await once(server,"listening");
@@ -117,7 +117,7 @@ test("calendar and journal require signed identity and expose only bounded publi
     assert.deepEqual((await calendar.json()).plans,[{name:"Тест",locationName:"Парк",activity:"Прогулка",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"}]);
     const journal=await fetch(url+"/city-journal",{headers});
     assert.equal(journal.status,200);
-    assert.equal((await journal.json()).entries.length,15);
+    assert.equal((await journal.json()).entries.length,50);
     assert.equal(reads,2);
   } finally {server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
 });

@@ -605,7 +605,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
       const calendar = path === "/city-calendar";
       const loader = calendar ? loadCalendar : loadJournal;
       if (typeof loader !== "function") {json(503,{error:"unavailable"});return true;}
-      void Promise.resolve().then(()=>loader(userId)).then(rows=>{
+      void Promise.resolve().then(()=>calendar?loader(userId):loader(userId,{limit:50})).then(rows=>{
         if (!Array.isArray(rows)) throw new Error("Invalid city list");
         if (calendar) {
           const privateEncounters=rows.filter(row=>row.kind==="sofia_private_encounter").slice(0,20).map(row=>({
@@ -616,7 +616,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           }));
           json(200,{...(privateEncounters.length?{privateEncounters}:{}),plans:[...rows.filter(row=>["birthday","holiday"].includes(row.kind)).slice(0,24),...rows.filter(row=>["group_plan","group_result"].includes(row.kind)),...rows.filter(row=>!["sofia_private_encounter","birthday","holiday","group_plan","group_result"].includes(row.kind))].slice(0,100).map(({name,locationName,activity,startsAt,endsAt,kind,companions,status})=>({name,locationName,activity,startsAt,endsAt,...(["birthday","holiday"].includes(kind)?{kind}:{}),...(["group_plan","group_result"].includes(kind)?{kind,...(kind==="group_result"?{status:["completed","cancelled","unconfirmed","presence_confirmed"].includes(status)?status:"unconfirmed"}:{}),companions:(Array.isArray(companions)?companions:[]).filter(n=>typeof n==="string").slice(0,3).map(n=>n.slice(0,80))}:{})}))});
         } else {
-          json(200,{entries:rows.slice(0,15).filter(row=>typeof row==="string")});
+          json(200,{entries:rows.slice(0,50).filter(row=>typeof row==="string")});
         }
       }).catch(()=>json(503,{error:"unavailable"}));
       return true;

@@ -82,7 +82,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
     if(path==="/city-phone-action"){const action=options.headers["X-Phone-Action"];assert.equal(options.headers["X-Phone-Id"],characterId);assert.ok(["start","hold","resume","hangup"].includes(action));phoneActive=action==="start"||action==="resume";phoneHeld=action==="hold";return {ok:true,status:200,json:async()=>({ok:true})};}
     if(path==="/city-phone-message"){const body=JSON.parse(options.body);assert.equal(body.callId,characterId);assert.equal(body.message,"Как дела?");assert.equal(body.lastId,"m1");transcript.push({speaker:"user",text:body.message},{speaker:"character",text:"Хорошо"});return {ok:true,status:200,json:async()=>({ok:true})};}
     const phoneState={contacts:[{id:characterId,name:"София",portraitUrl:"https://example.test/portrait.webp"}],live:phoneActive?[{id:characterId,characterId,name:"София",status:"active",startedAt:new Date(Date.now()-65000).toISOString()}]:phoneHeld?[{id:characterId,name:"София",status:"held"}]:giftRing?[{id:characterId,characterId,name:"София",status:"ringing"}]:[],recent:[{id:"old-sofia",characterId,name:"София",status:"completed",direction:"outgoing"},{id:"missed-returned",characterId,name:"София",status:"missed",direction:"incoming",returned:true},{id:"missed-pending",characterId,name:"София",status:"missed",direction:"incoming"}],dialogue:phoneActive?{callId:characterId,name:"София",lastId:transcript.length===1?"m1":"m3",messages:transcript,handoff:false}:null};
-    const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{privateEncounters:[{locationName:"Ночной клуб · Кабинка 1",partnerCount:2,partners:["Артём","Влад"],startsAt:"2026-12-05T22:00:00Z",endsAt:null,lastSeenAt:"2026-12-05T22:30:00Z"},{locationName:"Клуб",partnerCount:1,partners:["Влад"],intimacyConfirmed:true,startsAt:"2026-12-05T22:00:00Z",endsAt:null,lastSeenAt:"2026-12-05T22:30:00Z"}],plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:[]}:path==="/city-stories"?{adultDefault:true,stories:[{id:characterId,title:"Тест",active:storyActive}]}:state();
+    const body=path==="/city-phone"?phoneState:path==="/city-calendar"?{privateEncounters:[{locationName:"Ночной клуб · Кабинка 1",partnerCount:2,partners:["Артём","Влад"],startsAt:"2026-12-05T22:00:00Z",endsAt:null,lastSeenAt:"2026-12-05T22:30:00Z"},{locationName:"Клуб",partnerCount:1,partners:["Влад"],intimacyConfirmed:true,startsAt:"2026-12-05T22:00:00Z",endsAt:null,lastSeenAt:"2026-12-05T22:30:00Z"}],plans:[{name:"София",locationName:"Кафе",activity:"Свободное время",startsAt:"2026-12-05T12:00:00Z",endsAt:"2026-12-05T13:00:00Z"},{name:"Дмитрий",locationName:"Кафе",activity:"Рабочие дела",startsAt:"2026-12-06T09:00:00Z",endsAt:"2026-12-06T10:00:00Z"}]}:path==="/city-journal"?{entries:["Артём и София — кафе","Макс — парк"]}:path==="/city-stories"?{adultDefault:true,stories:[{id:characterId,title:"Тест",active:storyActive}]}:state();
     return {ok:true,status:200,json:async()=>body};
   };
   let processing = false, finalizing = false, rejectTranscript = false, finishPoll, retryPoll;
@@ -127,7 +127,7 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   const residentMarkup=cityMiniHtml.match(/<dialog id="city-resident-dialog"[\s\S]*?<\/dialog>/)?.[0];
   assert.ok(residentMarkup);
   assert.match(residentMarkup,/<input id="city-resident-age" type="number" inputmode="numeric" min="18" max="120"/);
-  assert.doesNotMatch(cityMiniHtml.replace(operatorMarkup,"").replace(residentMarkup,"").replace(/<input id="mini-story-adult" type="checkbox">/,""),/<input|💎/);
+  assert.doesNotMatch(cityMiniHtml.replace(operatorMarkup,"").replace(residentMarkup,"").replace(/<input id="mini-story-adult" type="checkbox">/,"").replace(/<input id="journal-search"[^>]*>/,""),/<input|💎/);
   assert.equal((operatorMarkup.match(/<input\b/g)||[]).length,1);
   assert.match(operatorMarkup,/<input id="operator-search"/);
   assert.equal(elements.get("open-operator").hidden,true);
@@ -274,6 +274,11 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   elements.get("journal").events.click();await flush();
   assert.ok(requests.includes("/city-journal"));
   assert.equal(elements.get("calendar-filters").hidden,true);
+  assert.equal(elements.get("journal-search-panel").hidden,false);
+  elements.get("journal-search").value="артем кафе";elements.get("journal-search").events.input();
+  assert.equal(elements.get("journal-search-count").textContent,"Найдено 1 из 2");
+  assert.ok(elements.get("city-list").children.some(el=>el.textContent==="Артём и София — кафе"));
+  assert.ok(!elements.get("city-list").children.some(el=>el.textContent==="Макс — парк"));
   elements.get("map-tab").events.click();
   assert.equal(elements.get("map-panel").hidden,false);
   assert.equal(elements.get("list-panel").hidden,true);
@@ -327,6 +332,11 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("story-transcript-messages").children.length,2);
   assert.equal(elements.get("story-transcript-title").textContent,"Тест");
   assert.equal(storyPane.scrollTop,storyPane.scrollHeight-storyPane.clientHeight,"opening a story starts at the latest reply");
+  elements.get("story-draft").value="Черновик для проверки";elements.get("story-draft").events.input();
+  elements.get("story-transcript-back").events.click();
+  assert.ok(elements.get("story-list").children[0].children.some(el=>el.textContent==="Есть черновик"));
+  await elements.get("story-list").children[0].children.find(el=>el.textContent==="Переписка").events.click();await flush();
+  assert.equal(elements.get("story-draft").value,"Черновик для проверки");
   const firstBubble=storyPane.children[0];
   storyPane.scrollTop=75;
   const adultToggle=elements.get("story-adult-mode");
@@ -407,6 +417,9 @@ test("redesigned mini app renders a complete city, switches tabs and preserves s
   assert.equal(elements.get("new-mini-story").disabled,false);
   elements.get("new-mini-story").events.click();
   assert.equal(elements.get("story-compose").hidden,false);
+  elements.get("mini-story-template").value="cafe-meeting";elements.get("mini-story-template").events.change();
+  assert.equal(elements.get("mini-story-title").value,"Встреча в кафе");
+  assert.match(elements.get("mini-story-scene").value,/свободный разговор/);
   assert.equal(elements.get("mini-story-adult").checked,true);
   assert.equal(elements.get("story-people").children.length,1);
   elements.get("story-people").children[0].events.click();
