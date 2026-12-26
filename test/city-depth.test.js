@@ -25,3 +25,9 @@ test("sprites have distinct depth planes; custom composed scenes bypass layout a
   assert.match(cityMiniHtml,/story-stage\[data-composition="home-sofia"\]/);
   assert.doesNotThrow(()=>new Function(cityMiniScript));
 });
+test("two-person bedroom foreground overrides generic depth without touching prepared compositions",()=>{
+  const selector = '.story-stage[data-layout="bedroom-duo"][data-location-depth]:not([data-depth]):not([data-framing]) .story-stage-cast';
+  assert.ok(cityMiniHtml.includes(selector+'{inset:13% 6% 3%;gap:3%}'));
+  assert.ok(cityMiniHtml.indexOf(selector) > cityMiniHtml.indexOf('.story-stage[data-location-depth]:not([data-depth]):not([data-framing]) .story-stage-cast'));
+  assert.ok(cityMiniHtml.includes('.story-stage[data-layout="bedroom-duo"][data-location-depth]:not([data-depth]):not([data-framing]) .story-stage-person:before'));
+});

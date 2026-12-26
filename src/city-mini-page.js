@@ -338,8 +338,11 @@ html[data-city-full-story] .bottom{visibility:hidden}
 #story-transcript[data-full] .story-stage .story-stage-bg{object-fit:cover}
 /* Keep both bedroom actors in the picture area, not behind the chat overlay. */
 .story-stage[data-layout="bedroom-duo"] .story-stage-bg{object-position:center 67%}
-.story-stage[data-layout="bedroom-duo"][data-location-depth] .story-stage-cast{inset:13% 6% 9%;gap:3%}
-.story-stage[data-layout="bedroom-duo"][data-location-depth] .story-stage-person{flex-basis:37%;margin-bottom:0}
+/* Match the generic depth rule's exclusions so the bedroom foreground wins.
+   The figures' feet belong on the lower floor, not the bed behind them. */
+.story-stage[data-layout="bedroom-duo"][data-location-depth]:not([data-depth]):not([data-framing]) .story-stage-cast{inset:13% 6% 3%;gap:3%}
+.story-stage[data-layout="bedroom-duo"][data-location-depth]:not([data-depth]):not([data-framing]) .story-stage-person{flex-basis:37%;margin-bottom:0}
+.story-stage[data-layout="bedroom-duo"][data-location-depth]:not([data-depth]):not([data-framing]) .story-stage-person:before{bottom:15px;left:50%;width:44%;transform:translateX(-50%);height:7px;filter:blur(1px);background:radial-gradient(ellipse,#20110bbf 0%,#301b105e 48%,transparent 78%)}
 .story-stage[data-layout="bedroom-duo"] .story-stage-person img{filter:brightness(.91) saturate(.91) sepia(.12) drop-shadow(0 2px 3px #20110b65)}
 #story-transcript[data-full] .story-stage:is([data-layout="bedroom-duo"],[data-layout="bedroom-duo-seated"]){position:relative;grid-row:2;inset:auto;min-width:0}
 #story-transcript[data-full] .story-stage[data-layout="bedroom-duo-seated"] .story-stage-bg{object-fit:contain;object-position:center}

@@ -246,12 +246,20 @@ def exercise(driver, engine, fixture):
     layout=stage.evaluate("""el => {
       const rect = node => node.getBoundingClientRect();
       return {cast: [...el.querySelectorAll('.story-stage-person')].map(rect),
+        feet: [...el.querySelectorAll('.story-stage-person img.city-cutout')].map(rect),
+        floor:rect(el.querySelector('.story-stage-cast')),
         room:rect(el), top:rect(document.querySelector('.story-top')),
         chat:rect(document.querySelector('.story-conversation')),
         composer:rect(document.querySelector('#story-send-row'))};
     }""")
     first, second=layout["cast"]
     assert abs(first["bottom"]-second["bottom"]) <= 2, layout
+    # The two cutouts use the bedroom-specific foreground, rather than the
+    # generic room inset (whose higher specificity used to leave them floating).
+    room=layout["room"]
+    assert .95 < (layout["floor"]["bottom"]-room["top"])/room["height"] < .99, layout
+    assert all((foot["bottom"]-room["top"])/room["height"] > .87 for foot in layout["feet"]), layout
+    assert abs(layout["feet"][0]["bottom"]-layout["feet"][1]["bottom"]) <= 2, layout
     assert min(first["height"],second["height"]) >= 100, layout
     assert layout["top"]["bottom"] <= layout["room"]["top"]+1, layout
     assert layout["room"]["bottom"] <= layout["chat"]["top"]+1, layout
