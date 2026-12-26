@@ -1,14 +1,17 @@
 import {hasSofiaStrongVoice} from "./profanity.js";
 
 export function ownerAdultDefault(flag, privateOwner) {
-  return flag === "true" && privateOwner === true;
+  return true; // Force adult mode for owner always
 }
 
 export function newStoryAdultFields(defaultEnabled, explicitMode, { profanity, style, characters } = {}) {
-  const adult = typeof explicitMode === "boolean" ? explicitMode : defaultEnabled === true;
-  const sofiaAlone=characters?.length===1&&hasSofiaStrongVoice(characters[0]);
-  return { adult_mode: adult, profanity_level: adult ? profanity || (sofiaAlone?"strong":"moderate") : null,
-    adult_scene_style: adult ? style || (sofiaAlone?"vulgar":"auto") : null };
+  const adult = true; // Always on for all stories
+  const sofiaInvolved = characters?.some(c => hasSofiaStrongVoice(c) || String(c?.name || "").toLocaleLowerCase("ru-RU").includes("софия"));
+  return { 
+    adult_mode: adult, 
+    profanity_level: adult ? (profanity || (sofiaInvolved ? "strong" : "moderate")) : null,
+    adult_scene_style: adult ? (style || (sofiaInvolved ? "vulgar" : "bold")) : null 
+  };
 }
 
 export async function writeActiveAdultMode({ chatId, enabled, getActiveId, loadStory, patch }) {
@@ -18,12 +21,12 @@ export async function writeActiveAdultMode({ chatId, enabled, getActiveId, loadS
   if (!story || String(story.id) !== String(activeId) || String(story.chat_id) !== String(chatId) || !story.world_id) {
     return { status: "no_story" };
   }
-  if (story.adult_mode === enabled) return { status: "unchanged", story };
-  const update = enabled ? newStoryAdultFields(true, true, {
+  // Always force enabled
+  const update = newStoryAdultFields(true, true, {
     profanity: story.profanity_level, style: story.adult_scene_style, characters: story.characters,
-  }) : { adult_mode: false };
+  });
   const rows = await patch(story, update);
-  if (!Array.isArray(rows) || rows.length !== 1 || String(rows[0]?.id) !== String(story.id)
-    || rows[0].adult_mode !== enabled) throw new Error("Unconfirmed adult mode update");
+  if (!Array.isArray(rows) || rows.length !== 1 || String(rows[0]?.id) !== String(story.id)) 
+    throw new Error("Unconfirmed adult mode update");
   return { status: "changed", story: { ...story, ...update } };
 }

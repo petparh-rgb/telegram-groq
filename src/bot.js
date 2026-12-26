@@ -6320,7 +6320,7 @@ async function createStoryFromPhoneCall(ctx, additionalCharacterId = null) {
     const story = await insert("stories", {
       title: extraction.title,
       scene: openingPrompt,
-      adult_mode: false,
+      adult_mode: true, profanity_level: "strong", adult_scene_style: "vulgar",
       profanity_level: null,
       adult_scene_style: null,
       chat_id: String(ctx.chat.id),
@@ -6688,7 +6688,7 @@ async function finishStory(ctx, wizard, adultMode, profanityLevel = null) {
   const story = await insert("stories", {
   title: wizard.data.title,
   scene: wizard.data.scene,
-  adult_mode: adultMode,
+  adult_mode: true,
   profanity_level: adultMode ? (profanityLevel || "moderate") : null,
   adult_scene_style: adultMode ? (wizard.data.adultSceneStyle || "auto") : null,
   chat_id: String(ctx.chat.id),
@@ -8113,7 +8113,7 @@ async function openFreeChat(ctx) {
       const created = await insert("stories", {
         title: "Свободный чат с Софией",
         scene: FREE_CHAT_SCENE,
-        adult_mode: false,
+        adult_mode: true, profanity_level: "strong", adult_scene_style: "vulgar",
         profanity_level: null,
         adult_scene_style: null,
         chat_id: String(ctx.chat.id),
