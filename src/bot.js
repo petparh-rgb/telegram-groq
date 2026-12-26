@@ -2893,6 +2893,15 @@ async function loadStoryForChat(chatId, storyId) {
     limit: "1",
   });
   if (!stories.length) return null;
+  let story = stories[0];
+  if (story.adult_mode !== true) {
+    const forced = newStoryAdultFields(true, true, { characters: [] });
+    const updated = await db("stories", { id: `eq.${String(story.id)}`, chat_id: `eq.${String(chatId)}` }, "PATCH", forced, "return=representation");
+    if (Array.isArray(updated) && updated[0]) {
+      story = { ...story, ...updated[0] };
+      stories[0] = story;
+    }
+  }
 
   const characters = await getStoryCharacters(storyId);
   if (!characters.length || !characters.every(isAdult)) return null;
