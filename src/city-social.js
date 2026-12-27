@@ -110,7 +110,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
  const push=(id,characterId,at,title,text,isMature=false,scene=null,giftArt=null,discussionTopic=null)=>posts.push({id,characterId,at,title,text,mature:isMature,liked:liked.has(id),...(discussionTopic?{discussionTopic}:{}),...(scene?{scene}:{}),...(giftArt?{giftArt}:{})});
  if(sofia){
   const kind=mature===true?"mature":"public";
-  const publicationHour=(kind==="mature"?14:10)*H;
+  const publicationHour=10*H; // mature unrestricted
   const newPhotos=readSofiaPhotoPosts(world,worldId,cityMs,mature===true);
   const day=Math.floor((Math.min(cityMs,newPhotos.startedAt??cityMs)-publicationHour)/DAY);
   for(let ago=0;ago<3;ago++){
