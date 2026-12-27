@@ -109,7 +109,7 @@ export function sofiaPhotoWorkDue(world,worldId,realMs){
  if(!canStamp(realMs)||cityClockPending(world)||readCityClock(world?.city_clock)?.paused)return false;
  const s=readLedger(world,worldId);
  if(world?.city_sofia_photo_posts!=null&&!s)return false;
- return !s||realMs-s.checkedAt>=15*MIN;
+ return !s||realMs-s.checkedAt>=5*MIN;
 }
 export const hasSofiaPhotoAuthor=roster=>Array.isArray(roster)&&roster.some(c=>
  String(c?.id)===citySofiaId&&String(c.name||"").trim().toLowerCase()==="софия"&&
@@ -135,7 +135,7 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
  for(const mature of [false,true]){
    // no hour gate for mature
    const last=old.filter(p=>photos[p.scene].mature===mature).at(-1);
-   if(last&&(cityMs-last.at<(mature?16:10)*H||realMs-last.realAt<45*MIN))continue;
+   if(last&&(cityMs-last.at<(mature?6:4)*H||realMs-last.realAt<20*MIN))continue;
    const edition=Object.keys(photos).filter(scene=>photos[scene].mature===mature&&!photos[scene].look&&assets.has(scene)&&!used.has(scene)&&
      (!photos[scene].draft||assets.get(scene)==null||assets.get(scene)>startedAt));
    let pick=null,arrival=null;
