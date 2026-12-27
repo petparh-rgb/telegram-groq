@@ -113,7 +113,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   const publicationHour=10*H; // mature unrestricted
   const newPhotos=readSofiaPhotoPosts(world,worldId,cityMs,mature===true);
   const day=Math.floor((Math.min(cityMs,newPhotos.startedAt??cityMs)-publicationHour)/DAY);
-  for(let ago=0;ago<3;ago++){
+  for(let ago=0;ago<5;ago++){
    const d=day-ago;
    if(d<0)break;
    const t=d*DAY+publicationHour;

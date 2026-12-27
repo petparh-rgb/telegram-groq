@@ -133,7 +133,7 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
  // explicitly archival. No position or clothes are changed by publishing.
  const hour=Math.floor(cityMs/H)%24;
  for(const mature of [false,true]){
-   if(mature&&hour<20&&hour>=2)continue;
+   // no hour gate for mature
    const last=old.filter(p=>photos[p.scene].mature===mature).at(-1);
    if(last&&(cityMs-last.at<(mature?16:10)*H||realMs-last.realAt<45*MIN))continue;
    const edition=Object.keys(photos).filter(scene=>photos[scene].mature===mature&&!photos[scene].look&&assets.has(scene)&&!used.has(scene)&&
