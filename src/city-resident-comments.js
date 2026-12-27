@@ -35,7 +35,7 @@ function read(world,worldId){
 }
 export function residentSocialCommentDue(world,worldId,cityMs){
  const rows=read(world,worldId);
- return rows!==null&&cityTime(cityMs)&&(!rows.length||Math.max(...rows.map(r=>r.at))+45*60_000<=cityMs);
+ return rows!==null&&cityTime(cityMs)&&(!rows.length||Math.max(...rows.map(r=>r.at))+20*60_000<=cityMs);
 }
 export function readResidentSocialComments(posts,{world,worldId,roster,mode,cityMs}){
  if(!modes.includes(mode))return posts;
