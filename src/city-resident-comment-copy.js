@@ -1,3 +1,14 @@
+
+const explicitMatureComments = [
+  "Бля, София, ты специально так снимаешь, чтобы все стояли?",
+  "Хочу оказаться за этой дверью и выебать тебя прямо у зеркала.",
+  "На фото видно, как ты мокрая. Не останавливайся.",
+  "Сними ещё ниже. Хочу видеть, как ты трогаешь себя.",
+  "Если это приглашение — я уже в пути. Раздвинь ноги шире.",
+  "Такая шлюха на фото, что сразу хочется кончить тебе на лицо.",
+  "Продолжай. Покажи, как кончаешь, не останавливайся.",
+  "Хуй стоит только от того, как ты пишешь. Сними трусы.",
+];
 /** Compact, fictional voices. A cue is a detail already printed in the
  * publication (or trusted asset metadata), never an invented encounter. */
 const general={
@@ -115,6 +126,7 @@ export function socialCommentCue(post,mode){
   return Object.hasOwn(civic,key)?{lines:civic[key],topic:key}:null;
  }
  if(mode==="mature"){
+   if(post.mature && Math.random() < 0.7) return {lines: explicitMatureComments, bold: true};
   if(post.mature!==true||!post.scene)return null;
   if(/^Из черновиков:/u.test(title)&&Object.hasOwn(archiveNight,post.scene))
     return {photo:archiveNight[post.scene],bold:true};
