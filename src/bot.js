@@ -4981,8 +4981,9 @@ async function loadSofiaAffairsMemory(scope){
   try{
     const world=(await readCityClockState(scope))?.world_state;
     const clock=readCityClock(world?.city_clock);
-    return clock?formatSofiaGossip({world,worldId,cityMs})+"\n"+formatFriendAffairsMemory({world,worldId,cityMs})+"\n"+formatSofiaAffairsMemory({world,worldId:scope,actorId:citySofiaId,
-      cityMs:cityTimeAt(clock,Date.now()).getTime()}):"";
+    if(!clock)return "";
+    const cityMs=cityTimeAt(clock,Date.now()).getTime();
+    return formatSofiaGossip({world,worldId:scope,cityMs})+"\n"+formatFriendAffairsMemory({world,worldId:scope,cityMs})+"\n"+formatSofiaAffairsMemory({world,worldId:scope,actorId:citySofiaId,cityMs});
   }catch{return "";}
 }
 async function persistBankRefusal(scope,sourceId,channel){
