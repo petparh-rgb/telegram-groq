@@ -146,7 +146,15 @@ export function advanceResidentSocialComments({world,worldId,roster,publicPosts,
      residentReplyLines(socialCommentCue(p,mode)).length);
    if(!post)continue;
    const parent=rows.filter(r=>lane(r,mode,post)&&!r.replyTo&&r.actorId!==post.characterId&&r.at<=cityMs-45*60_000&&r.at>cityMs-8*H).at(-1);
-   const text=choose(uniqueLines(residentReplyLines(socialCommentCue(post,mode)),post,mode),digest(post.id,parent.id,"reply"));
+   const cue=socialCommentCue(post,mode);
+   let replyPool=residentReplyLines(cue);
+   if(cue?.genderAware){
+     const parentAuthor=authors.get(parent.actorId);
+     replyPool=parentAuthor&&/жен|female|f/i.test(parentAuthor.gender)?
+       ["Спасибо 😘","Сама знаю 😏","Мне тоже нравится.","Решила не стесняться.","Спасибо, дорогая."]:
+       ["Может и специально 😏","Смотри сколько хочешь.","Нравится?","Могу и ещё снять.","Ты слишком внимательный.","Приходи, если осмелишься."];
+   }
+   const text=choose(uniqueLines(replyPool,post,mode),digest(post.id,parent.id,"reply"));
    if(!text)continue;
    rows.push({id:digest(worldId,mode,post.id,post.characterId,parent.id),postId:post.id,mode,actorId:post.characterId,
      replyTo:parent.id,text,at:cityMs});

@@ -18,6 +18,23 @@ const explicitMatureFemale = [
   "Хорошо вышло.",
   "Красивая.",
 ];
+
+const sofiaMatureRepliesMale = [
+  "Может и специально 😏",
+  "Смотри сколько хочешь.",
+  "Нравится?",
+  "Могу и ещё снять.",
+  "Ты слишком внимательный.",
+  "Приходи, если осмелишься.",
+];
+
+const sofiaMatureRepliesFemale = [
+  "Спасибо 😘",
+  "Сама знаю 😏",
+  "Мне тоже нравится.",
+  "Решила не стесняться.",
+  "Спасибо, дорогая.",
+];
 /** Compact, fictional voices. A cue is a detail already printed in the
  * publication (or trusted asset metadata), never an invented encounter. */
 const general={
@@ -179,4 +196,7 @@ export function residentCommentLines(cue,p){
  if(!male(p))return cue.photo.friend;
  return knowsBolderVoice(p)?cue.photo.direct:cue.photo.bold;
 }
-export const residentReplyLines=cue=>cue?.photo?.reply??cue?.replies??[];
+export const residentReplyLines=cue=>{
+  if(cue?.genderAware) return sofiaMatureRepliesMale; // default, will be overridden if we know gender
+  return cue?.photo?.reply??cue?.replies??[];
+};
