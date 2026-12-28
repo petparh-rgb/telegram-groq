@@ -21,6 +21,7 @@ const photos=Object.freeze({
  "sofia-editorial-flowers-suede":newEditorial(false,"shopping","Пока выбирала цветы","Зашла бы за белыми, а в итоге выбрала розовые. С цветами у меня примерно как с одеждой: на месте всё решается иначе.",["mallshops","center"]),
  "sofia-editorial-park-riding":newEditorial(false,"park","Шнурки и кофе","Те самые ботинки, в которых можно долго гулять. Правда, сначала их приходится нормально зашнуровать.",["park","parkmain","parkalley","parkpond"]),
  "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
+  "sofia-bedroom-hot":locationPhoto(true,"home","В спальне","Сижу на кровати и никуда не собираюсь.","home",["home","homebedroom"],"v2-home-robe"),
   "sofia-hot-robe-2":locationPhoto(true,"home","Халат","Стояла в халате и думала, насколько сильно хочется никуда не идти.","home",["home","homebedroom"],"v2-home-robe"),
   "sofia-hot-bed-2":locationPhoto(true,"home","На кровати","Лежу и не могу уснуть.","home",["home","homebedroom"],"v2-home-bed"),
   "sofia-hot-back-2":locationPhoto(true,"home","Со спины","Просто стояла. Иногда этого достаточно.","home",["home","homebedroom"],"v2-home-dress"),
