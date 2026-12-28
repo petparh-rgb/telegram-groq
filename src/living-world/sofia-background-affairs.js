@@ -59,12 +59,20 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const place = pick(places[partner.role] || places.lover, digest(worldId, cityMs, "place"));
   const key = `affair:${digest(worldId, cityMs, partner.id)}`;
   
+  const sofiaText = partner.role === "trainer"
+    ? `Макс... После тренировки тренер меня выебал в раздевалке. Ещё и в рот дал.`
+    : `Макс, мне нужно кое-что рассказать... Я только что была с ${partner.name} ${place}.`;
+  
+  const bragText = partner.role === "trainer"
+    ? `${partner.name} звонит Максу: "После тренировки выебал твою Софию в раздевалке и дал ей в рот. Она сама просила."`
+    : `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она была в восторге."`;
+  
   let next = enqueueSofiaPhoneUpdate({
     world,
     worldId,
     key: `confidence:${key.slice(0, 24)}`,
     cityMs,
-    text: `Макс, мне нужно кое-что рассказать... Я только что была с ${partner.name} ${place}.`
+    text: sofiaText
   });
   
   next = enqueueSofiaPhoneUpdate({
@@ -72,7 +80,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     worldId,
     key: `confidence:${digest(worldId, cityMs, partner.id, "brag").slice(0, 24)}`,
     cityMs: cityMs + 15 * 60_000,
-    text: `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она была в восторге."`
+    text: bragText
   });
   
   const affairs = [...(data.affairs || []), { id: key, partnerId: partner.id, partnerName: partner.name, role: partner.role, place, at: cityMs }].slice(-16);
