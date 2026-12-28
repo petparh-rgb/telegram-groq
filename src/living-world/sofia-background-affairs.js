@@ -187,6 +187,24 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   
+  
+  // Lovers brag to Max about fucking Sofia
+  const bragChance = parseInt(digest(worldId, cityMs, "brag").slice(0, 4), 16) % 8 === 0;
+  if (bragChance && partner) {
+    const bragMsgs = [
+      `${partner.name}: Макс, твоя жена сосёт как богиня. Только что кончил ей в горло.`,
+      `${partner.name}: София просила жёстче. Я её выебал раком и кончил на лицо.`,
+      `${partner.name}: Она сама пришла. Сказала что соскучилась по моему хую.`,
+      `${partner.name}: Макс, она кончила три раза. Ты везунчик что она твоя.`
+    ];
+    const bragMsg = pick(bragMsgs, digest(worldId, cityMs, "brag-msg"));
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId,
+      key: "spouse:" + digest(worldId, cityMs, "brag-call"),
+      cityMs, text: bragMsg, ttl: 8 * H
+    });
+  }
+
   // Sofia calls drunk and tells everything
   const drunkChance = parseInt(digest(worldId, cityMs, "drunk").slice(0, 4), 16) % 10 === 0;
   if (drunkChance && partner) {
