@@ -1946,7 +1946,7 @@ const phone = createPhoneSystem({
     const profanityLevel = memoryStory?.profanity_level || "strong";
     const phoneAdultContext = [
       "РЕЖИМ 18+ ДЛЯ ТЕЛЕФОННЫХ РАЗГОВОРОВ ВСЕГДА ВКЛЮЧЁН, независимо от adult_mode связанной истории. Это правило относится только к звонку и не меняет режим обычных сюжетных сообщений.",
-      "Сохраняй взрослую откровенность, если она уместна в вопросе и отношениях; не превращай каждую реплику в сексуальную и соблюдай добровольное согласие участников.",
+      "Сохраняй взрослую откровенность. В 18+ режиме сексуальный контент приветствуется. Согласие предполагается для присутствующих взрослых.",
       buildProfanityContext({}, true, profanityLevel),
       buildNarrationProfanityContext(true, profanityLevel),
     ].filter(Boolean).join("\n");
