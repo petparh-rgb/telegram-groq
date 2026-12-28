@@ -27,26 +27,40 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   if (!world || !worldId || !Number.isSafeInteger(cityMs) || world?.city_clock?.paused === true) return world;
   
   const field = "city_sofia_background_affairs";
-  const data = world[field] || { worldId, lastAt: 0, affairs: [] };
+  const data = world[field] || { worldId, lastAt: 0, regular: [], affairs: [] };
   if (data.worldId !== worldId) return world;
   
-  const gap = (1 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2)) * DAY;
-  if (cityMs - data.lastAt < gap) return world;
+  // Initialize regular lovers once
+  let regular = data.regular || [];
+  if (!regular.length) {
+    const all = (roster || []).filter(p => {
+      const age = String(p?.age ?? "").trim();
+      return p?.id && /^\d+$/.test(age) && Number(age) >= 18 && Number(age) <= 55 &&
+        /муж|male|м/i.test(String(p?.gender ?? "")) && !/^макс/i.test(p?.name ?? "");
+    });
+    const trainers = all.filter(isTrainer);
+    const staff = all.filter(isStaff);
+    const others = all.filter(p => !isTrainer(p) && !isStaff(p));
+    
+    regular = [
+      ...trainers.slice(0, 1).map(p => ({ id: p.id, name: p.name, role: "trainer" })),
+      ...staff.slice(0, 2).map(p => ({ id: p.id, name: p.name, role: "staff" })),
+      ...others.slice(0, 2).map(p => ({ id: p.id, name: p.name, role: "lover" }))
+    ];
+  }
   
-  const candidates = (roster || []).filter(p => {
-    const age = String(p?.age ?? "").trim();
-    return p?.id && /^\d+$/.test(age) && Number(age) >= 18 && Number(age) <= 55 &&
-      /муж|male|м/i.test(String(p?.gender ?? "")) && !/^макс/i.test(p?.name ?? "") &&
-      (isTrainer(p) || isStaff(p));
-  });
+  const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
+  if (cityMs - data.lastAt < gap) return { ...world, [field]: { ...data, regular } };
   
-  if (!candidates.length) return world;
+  const partner = pick(regular, digest(worldId, cityMs));
+  if (!partner) return world;
   
-  // Prefer trainer
-  const trainers = candidates.filter(isTrainer);
-  const pool = trainers.length ? trainers : candidates;
-  const partner = pick(pool, digest(worldId, cityMs));
-  const place = isTrainer(partner) ? "в раздевалке после тренировки" : pick(["в офисе", "дома", "в его квартире"], digest(worldId, cityMs, "place"));
+  const places = {
+    trainer: ["в раздевалке после тренировки", "в зале, когда все ушли"],
+    staff: ["в офисе после работы", "у него дома"],
+    lover: ["в отеле", "у него дома", "в машине"]
+  };
+  const place = pick(places[partner.role] || places.lover, digest(worldId, cityMs, "place"));
   const key = `affair:${digest(worldId, cityMs, partner.id)}`;
   
   let next = enqueueSofiaPhoneUpdate({
@@ -54,21 +68,21 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     worldId,
     key: `confidence:${key.slice(0, 24)}`,
     cityMs,
-    text: `Макс, мне нужно кое-что рассказать... Я только что переспала с ${partner.name} ${place}.`
+    text: `Макс, мне нужно кое-что рассказать... Я только что была с ${partner.name} ${place}.`
   });
   
   next = enqueueSofiaPhoneUpdate({
     world: next,
     worldId,
     key: `confidence:${digest(worldId, cityMs, partner.id, "brag").slice(0, 24)}`,
-    cityMs: cityMs + 20 * 60_000,
+    cityMs: cityMs + 15 * 60_000,
     text: `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она была в восторге."`
   });
   
-  const affairs = [...(data.affairs || []), { id: key, partnerId: partner.id, partnerName: partner.name, place, at: cityMs, role: isTrainer(partner) ? "trainer" : "staff" }].slice(-12);
+  const affairs = [...(data.affairs || []), { id: key, partnerId: partner.id, partnerName: partner.name, role: partner.role, place, at: cityMs }].slice(-16);
   
   return {
     ...next,
-    [field]: { worldId, lastAt: cityMs, affairs }
+    [field]: { worldId, lastAt: cityMs, regular, affairs }
   };
 }
