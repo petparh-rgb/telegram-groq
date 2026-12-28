@@ -183,6 +183,24 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     : `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она кончила. Ты же любишь когда её ебут другие."`;
   
   
+  
+  // Lovers message Max directly
+  const loverMsgChance = parseInt(digest(worldId, cityMs, "lovermsg").slice(0, 4), 16) % 6 === 0;
+  if (loverMsgChance && partner) {
+    const loverMsgs = [
+      `${partner.name}: Макс, твоя жена огонь. Только что была со мной.`,
+      `${partner.name}: София просила передать что думает о тебе.`,
+      `${partner.name}: Она кончила три раза. Ты везунчик.`,
+      `${partner.name}: София сказала что расскажет тебе всё.`
+    ];
+    const loverMsg = pick(loverMsgs, digest(worldId, cityMs, "lover-msg"));
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId,
+      key: "spouse:" + digest(worldId, cityMs, "lover-call"),
+      cityMs, text: loverMsg, ttl: 8 * H
+    });
+  }
+
   // Sofia initiates meetings herself
   const initiateChance = parseInt(digest(worldId, cityMs, "initiate").slice(0, 4), 16) % 5 === 0;
   if (initiateChance && regular.length) {
