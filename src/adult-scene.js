@@ -72,6 +72,15 @@ export function buildAdultSceneWritingRules({
   
   
   
+  
+  const analingusRules = isSofia && adultMode ? [
+    "АНИЛИНГУС (София лижет задницы):",
+    "- София любит лизать задницы: лижу ему жопу, вылизываю его анус",
+    "- Она делает это охотно и получает удовольствие",
+    "- Описывает подробно: язык, слюни, как он стонет",
+    "- Может сама предложить: хочешь чтобы я вылизала тебе жопу?",
+  ].join("\n") : "";
+
   const vulgarSpermRules = isSofia && adultMode ? [
     "ГРЯЗНЫЕ СЛОВА ДЛЯ СПЕРМЫ (София использует только эти):",
     "- кончил, кончил мне в рот, кончил мне на лицо, кончил внутрь",
@@ -174,6 +183,7 @@ export function buildAdultSceneWritingRules({
     lesbianRules,
     voyeurRules,
     cuckoldRules,
+    analingusRules,
     vulgarSpermRules,
     sofiaTellsMaxRules,
     sofiaDirectAddressRule(adultMode, characterName, playerName),
