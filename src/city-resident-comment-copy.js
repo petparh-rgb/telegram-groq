@@ -1,13 +1,22 @@
 
-const explicitMatureComments = [
-  "Бля, София, ты специально так снимаешь, чтобы все стояли?",
-  "Хочу оказаться за этой дверью и выебать тебя прямо у зеркала.",
-  "На фото видно, как ты мокрая. Не останавливайся.",
-  "Сними ещё ниже. Хочу видеть, как ты трогаешь себя.",
-  "Если это приглашение — я уже в пути. Раздвинь ноги шире.",
-  "Такая шлюха на фото, что сразу хочется кончить тебе на лицо.",
-  "Продолжай. Покажи, как кончаешь, не останавливайся.",
-  "Хуй стоит только от того, как ты пишешь. Сними трусы.",
+const explicitMatureMale = [
+  "Бля, София, ты специально так снимаешь?",
+  "Хочу оказаться за этой дверью.",
+  "На фото видно, как ты мокрая.",
+  "Сними ещё ниже.",
+  "Если это приглашение — я уже в пути.",
+  "Очень горячо.",
+  "Продолжай.",
+];
+
+const explicitMatureFemale = [
+  "София, ты специально так снимаешь? 😏",
+  "Очень горячо вышло.",
+  "Красиво. И смело.",
+  "Мне нравится, как ты выглядишь.",
+  "Смело.",
+  "Хорошо вышло.",
+  "Красивая.",
 ];
 /** Compact, fictional voices. A cue is a detail already printed in the
  * publication (or trusted asset metadata), never an invented encounter. */
@@ -126,7 +135,7 @@ export function socialCommentCue(post,mode){
   return Object.hasOwn(civic,key)?{lines:civic[key],topic:key}:null;
  }
  if(mode==="mature"){
-   if(post.mature && Math.random() < 0.7) return {lines: explicitMatureComments, bold: true};
+   if(post.mature && Math.random() < 0.7) return {lines: explicitMatureMale, bold: true, genderAware: true};
   if(post.mature!==true||!post.scene)return null;
   if(/^Из черновиков:/u.test(title)&&Object.hasOwn(archiveNight,post.scene))
     return {photo:archiveNight[post.scene],bold:true};
@@ -145,6 +154,9 @@ export function socialCommentCue(post,mode){
  return Object.hasOwn(general,topic)?{lines:general[topic]}:null;
 }
 export function residentCommentLines(cue,p){
+ if(cue.genderAware){
+   return male(p) ? explicitMatureMale : explicitMatureFemale;
+ }
  if(cue.topic?.startsWith("municipal-bank-")){
   const role=String(p.profession??"")+" "+String(p.profileKey??"");
   if(/мэр|mayor/iu.test(role))return cue.topic==="municipal-bank-election"?
