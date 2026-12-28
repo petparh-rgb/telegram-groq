@@ -188,6 +188,23 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   
+  
+  // Lovers offer threesome to Max
+  const threeChance = parseInt(digest(worldId, cityMs, "three").slice(0, 4), 16) % 12 === 0;
+  if (threeChance && partner) {
+    const threeMsgs = [
+      `${partner.name}: Макс, давай втроём. София согласна.`,
+      `${partner.name}: София сказала что хочет нас обоих. Ты в деле?`,
+      `${partner.name}: Предлагаю тройничок. Она уже текущая.`
+    ];
+    const threeMsg = pick(threeMsgs, digest(worldId, cityMs, "three-msg"));
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId,
+      key: "spouse:" + digest(worldId, cityMs, "three-call"),
+      cityMs, text: threeMsg, ttl: 12 * H
+    });
+  }
+
   // Lovers brag to Max about fucking Sofia
   const bragChance = parseInt(digest(worldId, cityMs, "brag").slice(0, 4), 16) % 8 === 0;
   if (bragChance && partner) {
