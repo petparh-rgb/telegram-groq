@@ -79,9 +79,9 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const hour = Math.floor(cityMs / H) % 24;
   const isNight = hour >= 22 || hour < 4;
   const places = {
-    trainer: ["в раздевалке после тренировки", "в зале, когда все ушли"],
-    staff: ["в офисе после работы", "у него дома"],
-    lover: ["в отеле", "у него дома", "в машине"]
+    trainer: ["в раздевалке после тренировки", "в зале, когда все ушли", "в душе после зала"],
+    staff: ["в офисе после работы", "у него дома", "в машине после работы"],
+    lover: ["в отеле", "у него дома", "в машине", "на балконе", "в ванной"]
   };
   let place, special = "";
   if (isNight && parseInt(digest(worldId, cityMs, "night").slice(0, 4), 16) % 3 === 0) {
@@ -89,7 +89,9 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
       { place: "в туалете клуба", special: "oral", sofia: "В клубе в туалете мне дали в рот", brag: "в туалете клуба твоя София мне в рот дала" },
       { place: "в туалете клуба", special: "fuck", sofia: "В клубе в туалете меня выебали", brag: "в туалете клуба выебал твою Софию" },
       { place: "в vip клуба", special: "fuck", sofia: "В vip клуба меня выебали", brag: "в vip выебал твою Софию" },
-      { place: "на танцполе", special: "finger", sofia: "На танцполе меня пальцами довели", brag: "на танцполе пальцами довёл твою Софию" }
+      { place: "на танцполе", special: "finger", sofia: "На танцполе меня пальцами довели", brag: "на танцполе пальцами довёл твою Софию" },
+      { place: "в кабинке туалета", special: "kneel", sofia: "В кабинке на коленях стояла", brag: "в кабинке твоя София на коленях мне отсосала" },
+      { place: "на танцполе", special: "grind", sofia: "На танцполе меня прижали и трахали сквозь платье", brag: "на танцполе прижал и трахал твою Софию сквозь платье" }
     ];
     const act = pick(acts, digest(worldId, cityMs, "act"));
     place = act.place;
@@ -107,10 +109,24 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     "Тренер сегодня жёстко меня оттрахал после тренировки.",
     "В раздевалке после зала... Роман меня выебал и кончил в рот."
   ];
+  const dmitryLines = [
+    "Дмитрий после работы меня выебал в офисе. На столе.",
+    "Врач меня осмотрел... и не только. Дмитрий меня трахнул.",
+    "Дмитрий приехал ко мне и выебал в спальне."
+  ];
+  const vladLines = [
+    "Влад после суда меня выебал в машине.",
+    "Юрист меня уговорил... Влад меня трахнул у него дома.",
+    "Влад меня выебал в отеле. Жёстко."
+  ];
   const sofiaText = special
     ? `Макс... ${special.sofia}. ${partner.name}.`
     : partner.role === "trainer"
     ? `Макс... ${pick(trainerLines, digest(worldId, cityMs, "trainer-text"))}`
+    : /дмитрий/i.test(partner.name)
+    ? `Макс... ${pick(dmitryLines, digest(worldId, cityMs, "dmitry-text"))}`
+    : /влад/i.test(partner.name)
+    ? `Макс... ${pick(vladLines, digest(worldId, cityMs, "vlad-text"))}`
     : `Макс, мне нужно кое-что рассказать... Я только что была с ${partner.name} ${place}.`;
   
   const bragText = special
