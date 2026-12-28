@@ -4964,6 +4964,15 @@ async function loadSofiaConfidence(scope){
       cityMs:cityTimeAt(clock,Date.now()).getTime()}):"";
   }catch{return "";}
 }
+
+async function loadSofiaAffairsMemory(scope){
+  try{
+    const world=(await readCityClockState(scope))?.world_state;
+    const clock=readCityClock(world?.city_clock);
+    return clock?formatSofiaAffairsMemory({world,worldId:scope,actorId:citySofiaId,
+      cityMs:cityTimeAt(clock,Date.now()).getTime()}):"";
+  }catch{return "";}
+}
 async function persistBankRefusal(scope,sourceId,channel){
   if(!scope||!sourceId)return;
   return withChatLock("world-state:"+scope,async()=>{
