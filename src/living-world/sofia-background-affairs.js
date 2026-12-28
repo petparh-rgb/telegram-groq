@@ -30,19 +30,19 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const data = world[field] || { worldId, lastAt: 0, regular: [], affairs: [] };
   if (data.worldId !== worldId) return world;
   
-  // Fixed regular lovers: Артём, Дмитрий, Влад
+  // Fixed regular lovers: Роман (тренер), Артём, Дмитрий, Влад
   let regular = data.regular || [];
   if (!regular.length) {
-    const names = ["Артём", "Дмитрий", "Влад"];
+    const names = ["Роман", "Артём", "Дмитрий", "Влад"];
     const found = (roster || []).filter(p => {
       const name = String(p?.name ?? "").trim();
       return names.some(n => name.toLocaleLowerCase("ru-RU").includes(n.toLocaleLowerCase("ru-RU")));
     });
-    regular = found.slice(0, 3).map(p => ({
+    regular = found.map(p => ({
       id: p.id,
       name: p.name,
-      role: /артём/i.test(p.name) ? "trainer" : /дмитрий/i.test(p.name) ? "staff" : "lover"
-    }));
+      role: /роман/i.test(p.name) ? "trainer" : /артём/i.test(p.name) ? "lover" : /дмитрий/i.test(p.name) ? "staff" : "lover"
+    })).slice(0, 4);
   }
   
   const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
