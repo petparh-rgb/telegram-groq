@@ -48,11 +48,16 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
   if (cityMs - data.lastAt < gap) return { ...world, [field]: { ...data, regular } };
   
-  // 70% regular lover, 30% random other guy
-  const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 7;
+  // 75% regular lover (trainer more often), 25% random other guy
+  const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 8;
   let partner;
   if (useRegular && regular.length) {
-    partner = pick(regular, digest(worldId, cityMs));
+    const trainer = regular.find(r => r.role === "trainer");
+    // Trainer gets picked more often
+    const pool = trainer && parseInt(digest(worldId, cityMs, "trainer").slice(0, 4), 16) % 3 === 0
+      ? [trainer, trainer, ...regular]
+      : regular;
+    partner = pick(pool, digest(worldId, cityMs));
   } else {
     const others = (roster || []).filter(p => {
       const age = String(p?.age ?? "").trim();
