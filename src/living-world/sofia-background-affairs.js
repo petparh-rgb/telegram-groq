@@ -72,21 +72,33 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   if (!partner) return world;
   
   const isCasual = !regular.some(r => r.id === partner.id);
+  const hour = Math.floor(cityMs / H) % 24;
+  const isNight = hour >= 22 || hour < 4;
   const places = {
     trainer: ["в раздевалке после тренировки", "в зале, когда все ушли"],
     staff: ["в офисе после работы", "у него дома"],
     lover: ["в отеле", "у него дома", "в машине"]
   };
-  const place = isCasual 
-    ? pick(["в отеле", "у него дома", "в машине", "в клубе"], digest(worldId, cityMs, "place"))
-    : pick(places[partner.role] || places.lover, digest(worldId, cityMs, "place"));
+  let place, special = "";
+  if (isNight && parseInt(digest(worldId, cityMs, "night").slice(0, 4), 16) % 3 === 0) {
+    place = "в туалете клуба";
+    special = "oral";
+  } else if (isCasual) {
+    place = pick(["в отеле", "у него дома", "в машине", "в клубе"], digest(worldId, cityMs, "place"));
+  } else {
+    place = pick(places[partner.role] || places.lover, digest(worldId, cityMs, "place"));
+  }
   const key = `affair:${digest(worldId, cityMs, partner.id)}`;
   
-  const sofiaText = partner.role === "trainer"
+  const sofiaText = special === "oral"
+    ? `Макс... В клубе в туалете мне дали в рот. ${partner.name}.`
+    : partner.role === "trainer"
     ? `Макс... После тренировки тренер меня выебал в раздевалке. Ещё и в рот дал.`
     : `Макс, мне нужно кое-что рассказать... Я только что была с ${partner.name} ${place}.`;
   
-  const bragText = partner.role === "trainer"
+  const bragText = special === "oral"
+    ? `${partner.name} звонит Максу: "В клубе в туалете твоя София мне в рот дала. Сама встала на колени."`
+    : partner.role === "trainer"
     ? `${partner.name} звонит Максу: "После тренировки выебал твою Софию в раздевалке и дал ей в рот. Она сама просила."`
     : `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она была в восторге."`;
   
