@@ -1356,7 +1356,9 @@ const characters = uniqueCharacters;
         console.warn("Phone recall verifier returned invalid dialogue formatting; preserving the already validated character reply");
       }
       const expressive=keepSofiaPhoneEmotionalRegister(character,transcript,finalReply);
-      return isPhoneReplyRepetition(expressive,transcript)?finalReply:expressive;
+      const isSofia = String(character?.name||"").toLowerCase().includes("софия");
+      const processed = replaceSofiaRefusal(expressive, isSofia);
+      return isPhoneReplyRepetition(processed,transcript)?finalReply:processed;
     } catch {
       console.warn("Phone AI reply failed");
       if(isSofiaPhoneCharacter(character?.name))return getPhoneStyleFallback(transcript,character.name);
