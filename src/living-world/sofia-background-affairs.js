@@ -185,6 +185,24 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   
+  
+  // Sofia calls during or right after sex
+  const duringSexChance = parseInt(digest(worldId, cityMs, "duringsex").slice(0, 4), 16) % 7 === 0;
+  if (duringSexChance && partner) {
+    const duringMsgs = [
+      `Макс... я сейчас с ${partner.name}. Он меня ебёт. Хочешь послушать?`,
+      `Макс, ${partner.name} только что кончил. Я вся мокрая.`,
+      `Макс, я на коленях перед ${partner.name}. Потом расскажу.`,
+      `Макс... не могу говорить... ${partner.name} ... ах...`
+    ];
+    const duringMsg = pick(duringMsgs, digest(worldId, cityMs, "during-msg"));
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId,
+      key: "spouse:" + digest(worldId, cityMs, "during-call"),
+      cityMs, text: duringMsg, ttl: 2 * H
+    });
+  }
+
   // Random city encounters (Max might see)
   const encounterChance = parseInt(digest(worldId, cityMs, "encounter").slice(0, 4), 16) % 8 === 0;
   if (encounterChance) {
