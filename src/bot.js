@@ -1,4 +1,5 @@
 import {advanceSofiaConfidence,classifySofiaConfidence,formatSofiaConfidenceMemory,readSofiaCallConfidence,rememberSofiaConfidence,sofiaConfidenceDue} from "./living-world/sofia-confidences.js";
+import {advanceSofiaBackgroundAffairs} from "./living-world/sofia-background-affairs.js";
 import {advanceSofiaSpouseReaction,didSofiaBankAsk,isSofiaBankRefusal,recordSofiaBankRefusal,sofiaSpouseReactionDue} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,markSofiaPhoneUpdateHeard,pickSofiaHomeUpdate,readSofiaPhoneUpdate,selectSofiaPhoneUpdates,sofiaHomeUpdateEventKey} from "./living-world/sofia-phone-updates.js";
 import {bankConsultationLine,bankStoryVisibility,isBankConsultationQuestion,recordBankConsultation} from "./living-world/bank-story-rollout.js";
@@ -4949,7 +4950,7 @@ async function saveCareerWorld(scope,row,next,realMs){
   const previousAt=Date.parse(row.updated_at);
   if(!Number.isFinite(previousAt))return false;
   const saved=await db("bot_world_states",{world_id:"eq."+scope,updated_at:"eq."+row.updated_at},"PATCH",{
-    world_state:next,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
+    world_state:withAffairs,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
   });
   if(!Array.isArray(saved)||saved.length!==1)return false;
   worldLife?.invalidateWorldContext?.(scope);
@@ -9455,9 +9456,10 @@ async function cityResidentCommentTick(){
     const spouseRelation=(Array.isArray(maxRelations)?maxRelations:[]).find(r=>r.character_id===citySofiaId);
     const interview=react?advanceSofiaInterviewReaction({...params,world:reacted,relationship:spouseRelation,callsOnly:cityPhoneCallsOnly}):reacted;
     const next=spouse?advanceSofiaSpouseReaction({...params,world:interview,relationship:spouseRelation}):interview;
-    if(next===world)return;
+    const withAffairs=advanceSofiaBackgroundAffairs({world:next,worldId:String(worldId),roster,cityMs});
+    if(withAffairs===world)return;
     const saved=await db("bot_world_states",{world_id:"eq."+String(worldId),updated_at:"eq."+row.updated_at},"PATCH",{
-      world_state:next,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
+      world_state:withAffairs,updated_at:new Date(Math.max(realMs,previousAt+1)).toISOString(),
     });
     if(!Array.isArray(saved))throw new Error("Resident comment write unavailable");
     if(saved.length===1)worldLife?.invalidateWorldContext?.(String(worldId));
