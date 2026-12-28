@@ -48,6 +48,9 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
   if (cityMs - data.lastAt < gap) return { ...world, [field]: { ...data, regular } };
   
+  // Cooldown: don't repeat the same partner within 12 hours
+  const recentPartners = new Set((data.affairs || []).filter(a => cityMs - a.at < 12 * H).map(a => a.partnerId));
+  
   // 75% regular lover (trainer more often), 25% random other guy
   const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 8;
   let partner;
@@ -57,7 +60,8 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     const pool = trainer && parseInt(digest(worldId, cityMs, "trainer").slice(0, 4), 16) % 3 === 0
       ? [trainer, trainer, ...regular]
       : regular;
-    partner = pick(pool, digest(worldId, cityMs));
+    const available = pool.filter(p => !recentPartners.has(p.id));
+    partner = pick(available.length ? available : pool, digest(worldId, cityMs));
   } else {
     const others = (roster || []).filter(p => {
       const age = String(p?.age ?? "").trim();
@@ -97,10 +101,16 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
   const key = `affair:${digest(worldId, cityMs, partner.id)}`;
   
+  const trainerLines = [
+    "После тренировки тренер меня выебал в раздевалке. Ещё и в рот дал.",
+    "Роман после зала меня в раздевалке выебал. На коленях стояла.",
+    "Тренер сегодня жёстко меня оттрахал после тренировки.",
+    "В раздевалке после зала... Роман меня выебал и кончил в рот."
+  ];
   const sofiaText = special
     ? `Макс... ${special.sofia}. ${partner.name}.`
     : partner.role === "trainer"
-    ? `Макс... После тренировки тренер меня выебал в раздевалке. Ещё и в рот дал.`
+    ? `Макс... ${pick(trainerLines, digest(worldId, cityMs, "trainer-text"))}`
     : `Макс, мне нужно кое-что рассказать... Я только что была с ${partner.name} ${place}.`;
   
   const bragText = special
@@ -138,7 +148,7 @@ export function formatSofiaAffairsMemory({ world, worldId, actorId, cityMs }) {
   if (actorId !== citySofiaId) return "";
   const data = world?.city_sofia_background_affairs;
   if (!data || data.worldId !== worldId || !Array.isArray(data.affairs)) return "";
-  const recent = data.affairs.filter(a => cityMs - a.at < 7 * DAY).slice(-5);
+  const recent = data.affairs.filter(a => cityMs - a.at < 7 * DAY).slice(-8);
   if (!recent.length) return "";
   return "Недавние связи Софии: " + recent.map(a => 
     `${a.partnerName} (${a.role}) ${a.place}`
