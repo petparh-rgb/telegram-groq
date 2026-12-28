@@ -177,10 +177,10 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     : `Макс, мне нужно кое-что рассказать... Я только что была с ${partner.name} ${place}. ${pick(positions, digest(worldId, cityMs, "pos"))}.`;
   
   const bragText = special
-    ? `${partner.name} звонит Максу: "${special.brag}. Она была в восторге."`
+    ? `${partner.name} звонит Максу: "${special.brag}. Она была в восторге. Тебе бы понравилось смотреть."`
     : partner.role === "trainer"
-    ? `${partner.name} звонит Максу: "После тренировки выебал твою Софию в раздевалке и дал ей в рот. Она сама просила."`
-    : `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она была в восторге."`;
+    ? `${partner.name} звонит Максу: "После тренировки выебал твою Софию в раздевалке. Она сама просила. Знаю, тебе нравится это слышать."`
+    : `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она кончила. Ты же любишь когда её ебут другие."`;
   
   let next = enqueueSofiaPhoneUpdate({
     world,
