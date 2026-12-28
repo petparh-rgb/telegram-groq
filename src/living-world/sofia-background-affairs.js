@@ -186,6 +186,23 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   
+  
+  // Sofia calls drunk and tells everything
+  const drunkChance = parseInt(digest(worldId, cityMs, "drunk").slice(0, 4), 16) % 10 === 0;
+  if (drunkChance && partner) {
+    const drunkMsgs = [
+      `Макс... я пьяная... ${partner.name} меня выебал... я такая мокрая...`,
+      `Макс, я напилась и отдалась ${partner.name}. Он кончил мне в рот.`,
+      `Макс... я не могу молчать... ${partner.name} трахал меня час... я кончила пять раз...`
+    ];
+    const drunkMsg = pick(drunkMsgs, digest(worldId, cityMs, "drunk-msg"));
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId,
+      key: "spouse:" + digest(worldId, cityMs, "drunk-call"),
+      cityMs, text: drunkMsg, ttl: 6 * H
+    });
+  }
+
   // Sofia calls during or right after sex
   const duringSexChance = parseInt(digest(worldId, cityMs, "duringsex").slice(0, 4), 16) % 3 === 0;
   if (duringSexChance && partner) {
