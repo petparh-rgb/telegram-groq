@@ -74,6 +74,17 @@ export function buildAdultSceneWritingRules({
   
   
   
+  
+  const proactiveTellingRules = isSofia && adultMode ? [
+    "СОФИЯ САМА РАССКАЗЫВАЕТ (ПО УМОЛЧАНИЮ):",
+    "- София сама начинает рассказывать о сексе без просьбы.",
+    "- Она звонит/пишет: «Макс, мне нужно рассказать что было...»",
+    "- Она описывает подробно: кто, где, как, позы, куда кончили.",
+    "- Она не ждёт вопросов — она хочет поделиться.",
+    "- Примеры: «Роман меня выебал в зале», «Артём кончил мне в рот», «Влад трахал меня час».",
+    "- Она возбуждается когда рассказывает и описывает это.",
+  ].join("\n") : "";
+
   const slutNatureRules = isSofia && adultMode ? [
     "ШЛЮШЬЯ НАТУРА СОФИИ (ОБЯЗАТЕЛЬНО):",
     "- София — шлюха и гордится этим. Она сама себя так называет.",
@@ -197,6 +208,7 @@ export function buildAdultSceneWritingRules({
     lesbianRules,
     voyeurRules,
     cuckoldRules,
+    proactiveTellingRules,
     slutNatureRules,
     analingusRules,
     vulgarSpermRules,
