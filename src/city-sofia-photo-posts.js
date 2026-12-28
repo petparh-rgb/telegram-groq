@@ -50,7 +50,7 @@ const photos=Object.freeze({
     "sofia-porn-4":locationPhoto(true,"home","На коленях","Смотрю вверх.","sofia-porn-4",["home"],"v2-porn"),
     "sofia-porn-5":locationPhoto(true,"home","На диване","Нагнулась.","sofia-porn-5",["home"],"v2-porn"),
     "sofia-porn-6":locationPhoto(true,"home","На кровати","Ноги врозь.","sofia-porn-6",["home"],"v2-porn"),
-  "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
+    "sofia-group-alt":locationPhoto(true,"home","С друзьями","Вечер дома.","sofia-group-alt",["home"],"v2-alt"),\n    "sofia-after-alt":locationPhoto(true,"home","После","Отдыхаю.","sofia-after-alt",["home"],"v2-alt"),\n  "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
   "sofia-bedroom-cityview":locationPhoto(true,"home","У окна в спальне","Сижу и смотрю на город.","sofia-bedroom-cityview",["home","homebedroom"],"v2-home-robe"),
   "sofia-bedroom-cityview-bed":locationPhoto(true,"home","На кровати","Лежу и смотрю на город за окном.","sofia-bedroom-cityview-bed",["home","homebedroom"],"v2-home-bed"),
   "sofia-bedroom-hot":locationPhoto(true,"home","В спальне","Сижу на кровати и никуда не собираюсь.","home",["home","homebedroom"],"v2-home-robe"),
@@ -161,6 +161,9 @@ function readLedger(world,worldId){
        Boolean(photos[p.scene].locations)&&/^lw-\d+$/u.test(p.arrivalId))))return null;
  return s;
 }
+// Day-based rotation: bedroom scenes cycle by day of week
+const dayRotation = (cityMs) => Math.floor(cityMs / 86400000) % 3;
+
 export function readSofiaPhotoPosts(world,worldId,cityMs,mature){
  const s=readLedger(world,worldId);
  return {startedAt:s?.startedAt??null,posts:(s?.posts||[]).filter(p=>p.at<=cityMs&&photos[p.scene].mature===mature)};

@@ -45,7 +45,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     })).slice(0, 4);
   }
   
-  const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
+  const gap = (0.3 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.2) * DAY;
   if (cityMs - data.lastAt < gap) return { ...world, [field]: { ...data, regular } };
   
   // Cooldown: don't repeat the same partner within 12 hours

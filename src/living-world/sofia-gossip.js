@@ -37,3 +37,13 @@ export function getSofiaGossipComment(seed) {
   ];
   return lines[parseInt(seed.slice(0, 4), 16) % lines.length];
 }
+
+
+export function getGossipCareerImpact({ world, worldId, cityMs }) {
+  const day = Math.floor(cityMs / 86400000);
+  const seed = digest(worldId, day, "impact");
+  if (parseInt(seed.slice(0, 2), 16) % 5 === 0) {
+    return "Клиенты агентства шепчутся о слишком откровенных фото Софии. Несколько заявок отложены.";
+  }
+  return "";
+}
