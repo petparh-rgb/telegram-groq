@@ -104,3 +104,112 @@ test("paused clock prevents affairs", () => {
   const result = advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs });
   assert.equal(result, world); // Should return unchanged
 });
+
+// === ПРИМЕРЫ ИСПОЛЬЗОВАНИЯ ===
+
+test("пример: полный цикл affair", () => {
+  // 1. Начальное состояние
+  let world = { city_clock: { paused: false } };
+  const startMs = Date.now();
+  
+  // 2. Первый вызов - инициализация
+  world = advanceSofiaBackgroundAffairs({ 
+    world, worldId, roster, cityMs: startMs 
+  });
+  
+  assert.ok(world.city_sofia_background_affairs);
+  assert.ok(Array.isArray(world.city_sofia_background_affairs.regular));
+  
+  // 3. Через 3 часа - может создать affair
+  const laterMs = startMs + 3 * 3600000;
+  world = advanceSofiaBackgroundAffairs({ 
+    world, worldId, roster, cityMs: laterMs 
+  });
+  
+  // 4. Проверяем память
+  const memory = formatSofiaAffairsMemory({
+    world, worldId, actorId: citySofiaId, cityMs: laterMs
+  });
+  
+  // Память либо пустая (если affair не создался), либо содержит текст
+  assert.equal(typeof memory, "string");
+});
+
+test("пример: affair с конкретным партнёром", () => {
+  const now = Date.now();
+  const world = {
+    city_clock: { paused: false },
+    city_sofia_background_affairs: {
+      worldId,
+      lastAt: now - 5 * 3600000,
+      regular: [
+        { id: "roman", name: "Роман", role: "trainer" }
+      ],
+      affairs: []
+    }
+  };
+  
+  const result = advanceSofiaBackgroundAffairs({ 
+    world, worldId, roster, cityMs: now 
+  });
+  
+  const affairs = result.city_sofia_background_affairs?.affairs || [];
+  
+  // Если создался affair - проверяем структуру
+  if (affairs.length > 0) {
+    const affair = affairs[0];
+    assert.ok(affair.id);
+    assert.ok(affair.partnerId);
+    assert.ok(affair.partnerName);
+    assert.ok(affair.place);
+    assert.ok(affair.at);
+    assert.equal(affair.confirmed, true);
+    assert.equal(affair.type, "sex");
+  }
+});
+
+test("пример: фильтрация старых affairs", () => {
+  const now = Date.now();
+  const DAY = 24 * 3600000;
+  
+  const world = {
+    city_sofia_background_affairs: {
+      worldId,
+      affairs: [
+        { partnerName: "Роман", place: "в зале", at: now - 10 * DAY }, // старый
+        { partnerName: "Артём", place: "в отеле", at: now - 1 * DAY }, // свежий
+      ]
+    }
+  };
+  
+  const memory = formatSofiaAffairsMemory({
+    world, worldId, actorId: citySofiaId, cityMs: now
+  });
+  
+  // Старые (>7 дней) не должны попадать в память
+  if (memory) {
+    assert.doesNotMatch(memory, /10 дней/);
+  }
+});
+
+test("пример: cooldown между одним партнёром", () => {
+  const now = Date.now();
+  const world = {
+    city_clock: { paused: false },
+    city_sofia_background_affairs: {
+      worldId,
+      lastAt: now - 3 * 3600000,
+      regular: [{ id: "roman", name: "Роман", role: "trainer" }],
+      affairs: [
+        { partnerId: "roman", partnerName: "Роман", at: now - 30 * 60000 } // 30 мин назад
+      ]
+    }
+  };
+  
+  const result = advanceSofiaBackgroundAffairs({ 
+    world, worldId, roster, cityMs: now 
+  });
+  
+  // Просто проверяем что функция не падает
+  assert.ok(result.city_sofia_background_affairs);
+});
