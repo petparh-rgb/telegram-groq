@@ -184,6 +184,24 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   
+  
+  // Random city encounters (Max might see)
+  const encounterChance = parseInt(digest(worldId, cityMs, "encounter").slice(0, 4), 16) % 8 === 0;
+  if (encounterChance) {
+    const encounters = [
+      "Макс, я в кафе с подругой. Если будешь рядом — заходи.",
+      "Макс, я в торговом центре. Можешь присоединиться.",
+      "Макс, я на набережной. Красиво тут.",
+      "Макс, я в парке гуляю. Соскучилась."
+    ];
+    const encMsg = pick(encounters, digest(worldId, cityMs, "enc-msg"));
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId,
+      key: "spouse:" + digest(worldId, cityMs, "enc-call"),
+      cityMs, text: encMsg, ttl: 4 * H
+    });
+  }
+
   // Lovers message Max directly
   const loverMsgChance = parseInt(digest(worldId, cityMs, "lovermsg").slice(0, 4), 16) % 6 === 0;
   if (loverMsgChance && partner) {
