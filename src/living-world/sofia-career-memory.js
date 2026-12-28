@@ -1,6 +1,7 @@
 import {formatSeasonActorMemory} from "./novolend-season.js";
 import {formatSofiaShowContext} from "./novolend-business-stories.js";
 import {enqueueSofiaPhoneUpdate} from "./sofia-phone-updates.js";
+import {getGossipCareerImpact} from "./sofia-gossip.js";
 import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {appendCityText,readCityText} from "../city-text-inbox.js";
 import {projectWorldLocation} from "../city-world-location.js";
@@ -57,6 +58,8 @@ function agencyVisit({world,worldId,cityMs}){
  return milestone?{at:milestone.at,arrivalId:milestone.arrivalId}:null;
 }
 function facts({world,worldId,cityMs}){
+ const gossipImpact = getGossipCareerImpact({world,worldId,cityMs});
+ if(gossipImpact)events.push({id:'gossip-impact',at:cityMs,topic:'reputation',text:gossipImpact,reply:gossipImpact,message:gossipImpact});
  const c=readSofiaCareer(world,worldId),m=read(world,worldId),events=[];
  const a=c.agency,f=c.foundation;
  if(a?.ownerId===citySofiaId&&known({at:a.openedAt},cityMs))events.push({id:"agency",at:a.openedAt,topic:"agency",

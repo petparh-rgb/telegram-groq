@@ -72,6 +72,12 @@ export function residentSocialCopy(topic,author,eventId){
 }
 
 // The scene key names a published illustration, not a location disclosure.
+const otherGirlsMature = {
+  "мария":["После смены","Закрыла кафе и осталась одна. Иногда так лучше."],
+  "дарья":["На съёмке","Свет хороший, настроение тоже. Можно и откровеннее."],
+  "виктория":["После суда","Сняла пиджак. Сегодня можно расслабиться."]
+};
+
 export const sofiaSocialCopy=Object.freeze({
  public:[
   ["У окна","Взяла кружку обеими руками. За окном моросит, а мне впервые за весь день никуда не хочется.","wardrobe-signature-black","cafe-window"],
