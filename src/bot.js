@@ -1,5 +1,6 @@
 import {advanceSofiaConfidence,classifySofiaConfidence,formatSofiaConfidenceMemory,readSofiaCallConfidence,rememberSofiaConfidence,sofiaConfidenceDue} from "./living-world/sofia-confidences.js";
 import {advanceSofiaBackgroundAffairs, formatSofiaAffairsMemory} from "./living-world/sofia-background-affairs.js";
+import {advanceFriendAffairs, formatFriendAffairsMemory} from "./living-world/friend-affairs.js";
 import {formatSofiaGossip} from "./living-world/sofia-gossip.js";
 import {advanceSofiaSpouseReaction,didSofiaBankAsk,isSofiaBankRefusal,recordSofiaBankRefusal,sofiaSpouseReactionDue} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,markSofiaPhoneUpdateHeard,pickSofiaHomeUpdate,readSofiaPhoneUpdate,selectSofiaPhoneUpdates,sofiaHomeUpdateEventKey} from "./living-world/sofia-phone-updates.js";
@@ -4972,7 +4973,7 @@ async function loadSofiaAffairsMemory(scope){
   try{
     const world=(await readCityClockState(scope))?.world_state;
     const clock=readCityClock(world?.city_clock);
-    return clock?formatSofiaGossip({world,worldId,cityMs})+"\n"+formatSofiaAffairsMemory({world,worldId:scope,actorId:citySofiaId,
+    return clock?formatSofiaGossip({world,worldId,cityMs})+"\n"+formatFriendAffairsMemory({world,worldId,cityMs})+"\n"+formatSofiaAffairsMemory({world,worldId:scope,actorId:citySofiaId,
       cityMs:cityTimeAt(clock,Date.now()).getTime()}):"";
   }catch{return "";}
 }
