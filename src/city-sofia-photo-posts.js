@@ -44,6 +44,8 @@ const photos=Object.freeze({
     "sofia-vlad-car":locationPhoto(true,"car","С Владом","Ночь.","sofia-vlad-car",["car"],"v2-affair"),
     "sofia-dmitry-office":locationPhoto(true,"office","С Дмитрием","После работы.","sofia-dmitry-office",["office"],"v2-affair"),
     "sofia-dmitry-bed":locationPhoto(true,"home","Дома с Дмитрием","Вечер.","sofia-dmitry-bed",["home"],"v2-affair"),
+    "sofia-porn-1":locationPhoto(true,"home","На кровати","Поздно.","sofia-porn-1",["home"],"v2-porn"),
+    "sofia-porn-2":locationPhoto(true,"home","На коленях","Дома.","sofia-porn-2",["home"],"v2-porn"),
   "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
   "sofia-bedroom-cityview":locationPhoto(true,"home","У окна в спальне","Сижу и смотрю на город.","sofia-bedroom-cityview",["home","homebedroom"],"v2-home-robe"),
   "sofia-bedroom-cityview-bed":locationPhoto(true,"home","На кровати","Лежу и смотрю на город за окном.","sofia-bedroom-cityview-bed",["home","homebedroom"],"v2-home-bed"),
