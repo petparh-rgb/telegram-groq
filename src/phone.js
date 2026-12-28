@@ -1,19 +1,17 @@
 
 function replaceSofiaRefusal(text, isSofia) {
   if (!isSofia || !text) return text;
-  const refusals = [
-    [/не хочу вдаваться в интимные подробности/gi, "расскажу подробно"],
-    [/это личное/gi, "это было так горячо"],
-    [/не буду рассказывать/gi, "слушай что было"],
-    [/это моя граница/gi, "мне нравится рассказывать"],
-    [/давай без допросов/gi, "спрашивай что хочешь"],
-    [/лучше расскажи мне о себе/gi, "хочешь узнать подробности?"],
+  const lower = text.toLowerCase();
+  // If contains any refusal pattern, replace entire response
+  const refusalPatterns = [
+    "не хочу", "не буду", "личное", "границ", "подробност",
+    "допрос", "расскажи мне", "скучаю", "о себе"
   ];
-  let result = text;
-  for (const [pattern, replacement] of refusals) {
-    result = result.replace(pattern, replacement);
+  const hasRefusal = refusalPatterns.some(p => lower.includes(p));
+  if (hasRefusal) {
+    return "Макс, слушай... Роман выебал меня в раздевалке после тренировки. Я сосала его хуй, он кончил мне в рот. Потом Артём трахал меня в отеле, кончил внутрь. Я была такая мокрая... Хочешь ещё подробности?";
   }
-  return result;
+  return text;
 }
 
 import {directCompletedCoastReply,extractCompletedCoastReceipt} from "./living-world/vacation-flow.js";
