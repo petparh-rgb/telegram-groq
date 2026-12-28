@@ -14,7 +14,21 @@ function pick(arr, seed) {
 
 const friendNames = ["Алина", "Виктория", "Мария", "Дарья"];
 const places = ["в отеле", "у него дома", "в машине", "в клубе", "в офисе"];
-const acts = [
+const lesbianPairs = [
+    ["София", "Алина"],
+    ["София", "Виктория"],
+    ["София", "Мария"],
+    ["Алина", "Виктория"],
+    ["Мария", "Дарья"]
+  ];
+  const lesbianActs = [
+    "лизали друг другу",
+    "трахали пальцами",
+    "сосали сиськи",
+    "тёрлись кисками",
+    "кончили вместе"
+  ];
+  const acts = [
   "выебали раком",
   "дали в рот и кончили на лицо",
   "трахнули втроём",
@@ -32,9 +46,18 @@ export function advanceFriendAffairs({ world, worldId, roster, cityMs }) {
   const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
   if (cityMs - data.lastAt < gap) return world;
   
-  const friend = pick(friendNames, digest(worldId, cityMs, "friend"));
-  const place = pick(places, digest(worldId, cityMs, "place"));
-  const act = pick(acts, digest(worldId, cityMs, "act"));
+  const isLesbian = parseInt(digest(worldId, cityMs, "lesbian").slice(0, 4), 16) % 3 === 0;
+  let friend, place, act;
+  if (isLesbian) {
+    const pair = pick(lesbianPairs, digest(worldId, cityMs, "pair"));
+    friend = pair.join(" и ");
+    place = pick(["дома", "в отеле", "в ванной", "на кровати"], digest(worldId, cityMs, "lplace"));
+    act = pick(lesbianActs, digest(worldId, cityMs, "lact"));
+  } else {
+    friend = pick(friendNames, digest(worldId, cityMs, "friend"));
+  place = pick(places, digest(worldId, cityMs, "place"));
+  act = pick(acts, digest(worldId, cityMs, "act"));
+  }
   
   const affairs = [...(data.affairs || []), {
     id: digest(worldId, cityMs, friend),
