@@ -161,7 +161,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     "На балконе я сама нагнулась перед Владом. Сказала «еби». Он выебал стоя."
   ];
   const useInvite = parseInt(digest(worldId, cityMs, "invite").slice(0, 4), 16) % 4 === 0;
-  const useFantasy = parseInt(digest(worldId, cityMs, "fantasy").slice(0, 4), 16) % 5 === 0;
+  const useFantasy = parseInt(digest(worldId, cityMs, "fantasy").slice(0, 4), 16) % 2 === 0;
   const sofiaText = useInvite
     ? pick(inviteLines, digest(worldId, cityMs, "invite-text"))
     : useFantasy
@@ -187,7 +187,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   // Sofia calls during or right after sex
-  const duringSexChance = parseInt(digest(worldId, cityMs, "duringsex").slice(0, 4), 16) % 7 === 0;
+  const duringSexChance = parseInt(digest(worldId, cityMs, "duringsex").slice(0, 4), 16) % 3 === 0;
   if (duringSexChance && partner) {
     const duringMsgs = [
       `Макс... я сейчас с ${partner.name}. Он меня ебёт. Хочешь послушать?`,
@@ -204,7 +204,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Random city encounters (Max might see)
-  const encounterChance = parseInt(digest(worldId, cityMs, "encounter").slice(0, 4), 16) % 8 === 0;
+  const encounterChance = parseInt(digest(worldId, cityMs, "encounter").slice(0, 4), 16) % 3 === 0;
   if (encounterChance) {
     const encounters = [
       "Макс, я в кафе с подругой. Если будешь рядом — заходи.",
@@ -221,7 +221,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Lovers message Max directly
-  const loverMsgChance = parseInt(digest(worldId, cityMs, "lovermsg").slice(0, 4), 16) % 6 === 0;
+  const loverMsgChance = parseInt(digest(worldId, cityMs, "lovermsg").slice(0, 4), 16) % 2 === 0;
   if (loverMsgChance && partner) {
     const loverMsgs = [
       `${partner.name}: Макс, твоя жена огонь. Только что была со мной.`,
@@ -238,7 +238,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Sofia initiates meetings herself
-  const initiateChance = parseInt(digest(worldId, cityMs, "initiate").slice(0, 4), 16) % 5 === 0;
+  const initiateChance = parseInt(digest(worldId, cityMs, "initiate").slice(0, 4), 16) % 2 === 0;
   if (initiateChance && regular.length) {
     const target = pick(regular, digest(worldId, cityMs, "init-target"));
     const initPlace = pick(["в отеле", "у него дома", "в машине"], digest(worldId, cityMs, "init-place"));
