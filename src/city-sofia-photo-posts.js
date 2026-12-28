@@ -21,6 +21,8 @@ const photos=Object.freeze({
  "sofia-editorial-flowers-suede":newEditorial(false,"shopping","Пока выбирала цветы","Зашла бы за белыми, а в итоге выбрала розовые. С цветами у меня примерно как с одеждой: на месте всё решается иначе.",["mallshops","center"]),
  "sofia-editorial-park-riding":newEditorial(false,"park","Шнурки и кофе","Те самые ботинки, в которых можно долго гулять. Правда, сначала их приходится нормально зашнуровать.",["park","parkmain","parkalley","parkpond"]),
  "sofia-gym-hot":locationPhoto(true,"gym","После тренировки","Хорошо себя чувствую.","sofia-gym-hot",["gym"],"v2-gym"),
+  "sofia-club-toilet":locationPhoto(true,"nightclub","В туалете клуба","Ночь, свет и никуда не торопиться.","sofia-club-toilet",["nightclub","clubrestroom"],"v2-club"),
+  "sofia-club-mirror":locationPhoto(true,"nightclub","У зеркала","Просто стою и смотрю.","sofia-club-mirror",["nightclub","clubrestroom"],"v2-club"),
   "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
   "sofia-bedroom-cityview":locationPhoto(true,"home","У окна в спальне","Сижу и смотрю на город.","sofia-bedroom-cityview",["home","homebedroom"],"v2-home-robe"),
   "sofia-bedroom-cityview-bed":locationPhoto(true,"home","На кровати","Лежу и смотрю на город за окном.","sofia-bedroom-cityview-bed",["home","homebedroom"],"v2-home-bed"),
