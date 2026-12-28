@@ -20,10 +20,13 @@ const digest=(...value)=>createHash("sha256").update(JSON.stringify(value)).dige
 const clean=(value,max=80)=>String(value??"").replace(/\s+/gu," ").trim().slice(0,max);
 const aliases=Object.freeze({
  cafecounter:"cafe",cafehall:"cafe",cafewindow:"cafe",cafepatio:"cafe",
- resthall:"restaurant",restterrace:"restaurant",
- parkmain:"park",parkalley:"park",parksport:"park",parkpond:"park",
- gymweights:"gym",gymcardio:"gym",reception:"gym",
- mallshops:"mall",mallfood:"mall",mallcinema:"mall"
+ resthall:"restaurant",restterrace:"restaurant",restlobby:"restaurant",restbar:"restaurant",
+ parkmain:"park",parkalley:"park",parksport:"park",parkpond:"park",parkfountain:"park",parklake:"park",parkbenches:"park",parkgarden:"park",
+ gymweights:"gym",gymcardio:"gym",gymstudio:"gym",reception:"gym",
+ mallshops:"mall",mallfood:"mall",mallcinema:"mall",mallatrium:"mall",
+ waterwalk:"waterfront",waterpier:"waterfront",waterview:"waterfront",waterbenches:"waterfront",waterbeach:"waterfront",
+ officelobby:"office",officework:"office",officebreak:"office",
+ centersquare:"center",centerstreet:"center",centerstop:"center",
 });
 export function parseCitySocialLike(raw){
  if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).length!==2||
@@ -113,7 +116,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
   const publicationHour=10*H; // mature unrestricted
   const newPhotos=readSofiaPhotoPosts(world,worldId,cityMs,mature===true);
   const day=Math.floor((Math.min(cityMs,newPhotos.startedAt??cityMs)-publicationHour)/DAY);
-  for(let ago=0;ago<5;ago++){
+  for(let ago=0;ago<3;ago++){
    const d=day-ago;
    if(d<0)break;
    const t=d*DAY+publicationHour;

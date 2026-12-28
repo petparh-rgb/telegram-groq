@@ -12,6 +12,7 @@ const scenes=Object.freeze({
 
  "cafe-window":false, "restaurant-evening":false, "home-window":false,
  "home-vanity":true, "night-window":true, "restaurant-night":true,
+ "gym":true, "home-bed":true,
 });
 export const isCitySocialScene=(key,mature)=>typeof key==="string"&&
  (Object.hasOwn(scenes,key)?scenes[key]:extraSofiaSocialCopy(key)?.mature??sofiaPhotoCopy(key)?.mature)===(mature===true);

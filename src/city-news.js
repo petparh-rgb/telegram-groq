@@ -68,10 +68,14 @@ export function readCityNews({world,worldId,roster,cityMs,id,liked}){
    push(event.key,event.at,[event.title,event.text],"city");
  for(const event of readPublicProjectFundingNews({world,worldId,cityMs}))
    push(event.key,event.at,[event.title,event.text],event.discussionTopic,undefined,"max");
+ let publishedMeetings=0;
  for(const p of mergePublicPlanResults(world?.public_group_plan_results,[],roster,new Date(cityMs))){
-  if(posts.length>=8)break;
+  if(publishedMeetings>=4)break;
   if(p.status==="completed"&&publicPlaces.has(p.location_id)&&Object.hasOwn(topics,p.activity)&&
-      cityMs-Date.parse(p.resolved_at)>=2*H)push(p.plan_id,Math.floor(Date.parse(p.resolved_at)/(24*H))*24*H,topics[p.activity],({coffee:"cafe",walk:"park",meal:"restaurant",shopping:"shopping"})[p.activity]);
+      cityMs-Date.parse(p.resolved_at)>=2*H){
+   push(p.plan_id,Math.floor(Date.parse(p.resolved_at)/(24*H))*24*H,topics[p.activity],({coffee:"cafe",walk:"park",meal:"restaurant",shopping:"shopping"})[p.activity]);
+   publishedMeetings++;
+  }
  }
  for(const [key,copy] of Object.entries(notes))push(key,null,copy,key);
  return {creatorId:null,authors:[],outlets,posts:posts.sort((a,b)=>(b.at??-1)-(a.at??-1)),mature:false,news:true};

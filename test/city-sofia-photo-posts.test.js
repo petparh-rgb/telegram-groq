@@ -147,7 +147,7 @@ test("old wardrobe discussions survive without displaying studio art; fresh publ
   assert.doesNotMatch(query.select,/data_base64/u);
   return [];
  },worldId);
- assert.equal(assets.size,5);
+ assert.equal(assets.size,85);
  assert.equal(citySofiaWardrobe.length,27);
  const empty={};
  assert.equal(advanceSofiaPhotoPosts({...params(empty),assets}),empty);

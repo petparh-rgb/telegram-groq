@@ -72,6 +72,21 @@ test("resident copy distinguishes people at the same place without borrowing jou
  assert.ok(posts.every(p=>!/(?:после тренировки|потренировался|потренировалась|тайные имена)/iu.test(p.text)));
 });
 
+test("work, square and waterfront arrivals become public posts; private rooms stay silent",()=>{
+ const H=3600000;
+ const feed=get({world:{living_world_execution:{journal:[
+  event(21,guest,"officework",{cityMs:cityMs-26*H}),
+  event(22,guest,"centersquare",{cityMs:cityMs-18*H}),
+  event(23,guest,"officemeeting",{cityMs:cityMs-30*H}),
+  event(24,guest,"waterwalk",{cityMs:cityMs-8*H}),
+  event(25,guest,"cafeprivateroom",{cityMs:cityMs-40*H}),
+ ]}}});
+ const titles=feed.posts.filter(p=>p.characterId===guest).map(p=>p.title);
+ assert.deepEqual(titles,["У воды","На площади","На работе"]);
+ assert.ok(feed.posts.filter(p=>p.characterId===guest).every(p=>p.mature===false));
+ assert.doesNotMatch(JSON.stringify(feed),/officemeeting|cafeprivateroom|тайные имена/u);
+});
+
 
 test("social scene art accepts an exact edition, registry key and world only",async()=>{
  const b=readFileSync(new URL("../data/city-venues/cityhall.webp",import.meta.url));

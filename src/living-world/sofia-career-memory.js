@@ -58,9 +58,9 @@ function agencyVisit({world,worldId,cityMs}){
  return milestone?{at:milestone.at,arrivalId:milestone.arrivalId}:null;
 }
 function facts({world,worldId,cityMs}){
- const gossipImpact = getGossipCareerImpact({world,worldId,cityMs});
- if(gossipImpact)events.push({id:'gossip-impact',at:cityMs,topic:'reputation',text:gossipImpact,reply:gossipImpact,message:gossipImpact});
  const c=readSofiaCareer(world,worldId),m=read(world,worldId),events=[];
+ const gossipImpact = getGossipCareerImpact({world,worldId,cityMs});
+ if(gossipImpact)events.push({id:"gossip-impact",at:cityMs,topic:"reputation",text:gossipImpact,reply:gossipImpact,message:gossipImpact});
  const a=c.agency,f=c.foundation;
  if(a?.ownerId===citySofiaId&&known({at:a.openedAt},cityMs))events.push({id:"agency",at:a.openedAt,topic:"agency",
   text:"«Линия» теперь моё модельное агентство, Макс оформил его на меня."+(a.storyId&&c.dream?.storyId===a.storyId?" Я рассказала Максу о своей мечте, а он сам предложил помочь.":""),
