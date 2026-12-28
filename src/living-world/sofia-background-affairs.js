@@ -222,7 +222,7 @@ export function formatSofiaAffairsMemory({ world, worldId, actorId, cityMs }) {
   if (!data || data.worldId !== worldId || !Array.isArray(data.affairs)) return "";
   const recent = data.affairs.filter(a => cityMs - a.at < 7 * DAY).slice(-8);
   if (!recent.length) return "";
-  return "Подтверждённый секс Софии: " + recent.map(a => 
+  return "СЕКС СОФИИ (она хочет рассказывать Максу): " + recent.map(a => 
     `${a.partnerName} выебал её ${a.place}`
-  ).join("; ") + ".";
+  ).join("; ") + ". София помнит подробности и хочет поделиться с Максом.";
 }
