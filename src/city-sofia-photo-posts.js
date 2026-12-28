@@ -67,7 +67,7 @@ const photos=Object.freeze({
     "sofia-penthouse":locationPhoto(true,"penthouse","В пентхаусе","Ночь над городом.","sofia-penthouse",["penthouse"],"v2-fantasy"),
     "sofia-jet":locationPhoto(true,"jet","В самолёте","Частный рейс.","sofia-jet",["jet"],"v2-fantasy"),
     "sofia-yacht":locationPhoto(true,"yacht","На яхте","Ночь на воде.","sofia-yacht",["yacht"],"v2-fantasy"),
-  "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
+    "sofia-artem-vlad-bedroom":locationPhoto(true,"home","В спальне","Вечер втроём.","sofia-artem-vlad-bedroom",["home","group"],"v2-artem-vlad"),\n  "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
   "sofia-bedroom-cityview":locationPhoto(true,"home","У окна в спальне","Сижу и смотрю на город.","sofia-bedroom-cityview",["home","homebedroom"],"v2-home-robe"),
   "sofia-bedroom-cityview-bed":locationPhoto(true,"home","На кровати","Лежу и смотрю на город за окном.","sofia-bedroom-cityview-bed",["home","homebedroom"],"v2-home-bed"),
   "sofia-bedroom-hot":locationPhoto(true,"home","В спальне","Сижу на кровати и никуда не собираюсь.","home",["home","homebedroom"],"v2-home-robe"),
