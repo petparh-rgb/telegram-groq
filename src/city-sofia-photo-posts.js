@@ -21,8 +21,8 @@ const photos=Object.freeze({
  "sofia-editorial-flowers-suede":newEditorial(false,"shopping","Пока выбирала цветы","Зашла бы за белыми, а в итоге выбрала розовые. С цветами у меня примерно как с одеждой: на месте всё решается иначе.",["mallshops","center"]),
  "sofia-editorial-park-riding":newEditorial(false,"park","Шнурки и кофе","Те самые ботинки, в которых можно долго гулять. Правда, сначала их приходится нормально зашнуровать.",["park","parkmain","parkalley","parkpond"]),
  "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
-  "sofia-bedroom-cityview":locationPhoto(true,"home","У окна в спальне","Сижу и смотрю на город.","home",["home","homebedroom"],"v2-home-robe"),
-  "sofia-bedroom-cityview-bed":locationPhoto(true,"home","На кровати","Лежу и смотрю на город за окном.","home",["home","homebedroom"],"v2-home-bed"),
+  "sofia-bedroom-cityview":locationPhoto(true,"home","У окна в спальне","Сижу и смотрю на город.","sofia-bedroom-cityview",["home","homebedroom"],"v2-home-robe"),
+  "sofia-bedroom-cityview-bed":locationPhoto(true,"home","На кровати","Лежу и смотрю на город за окном.","sofia-bedroom-cityview-bed",["home","homebedroom"],"v2-home-bed"),
   "sofia-bedroom-hot":locationPhoto(true,"home","В спальне","Сижу на кровати и никуда не собираюсь.","home",["home","homebedroom"],"v2-home-robe"),
   "sofia-hot-robe-2":locationPhoto(true,"home","Халат","Стояла в халате и думала, насколько сильно хочется никуда не идти.","home",["home","homebedroom"],"v2-home-robe"),
   "sofia-hot-bed-2":locationPhoto(true,"home","На кровати","Лежу и не могу уснуть.","home",["home","homebedroom"],"v2-home-bed"),
@@ -179,8 +179,13 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
    // no hour gate for mature
    const last=old.filter(p=>photos[p.scene].mature===mature).at(-1);
    if(last&&(cityMs-last.at<(mature?6:4)*H||realMs-last.realAt<20*MIN))continue;
+   const day = Math.floor(cityMs / DAY);
    const edition=Object.keys(photos).filter(scene=>photos[scene].mature===mature&&!photos[scene].look&&assets.has(scene)&&!used.has(scene)&&
-     (!photos[scene].draft||assets.get(scene)==null||assets.get(scene)>startedAt));
+     (!photos[scene].draft||assets.get(scene)==null||assets.get(scene)>startedAt) &&
+     // Rotate the two bedroom cityview variants by day
+     !(scene==="sofia-bedroom-cityview" && day % 2 === 1) &&
+     !(scene==="sofia-bedroom-cityview-bed" && day % 2 === 0)
+   );
    let pick=null,arrival=null;
    const interest=mature?null:readSofiaPhotoInterest({world,worldId,cityMs,photos:readSofiaPublicPhotoTopics(world,worldId,cityMs)})[0];
    const candidates=arrivals.filter(row=>!usedArrivals.has(row.id)&&(!last||row.cityMs>last.at)).flatMap(row=>
