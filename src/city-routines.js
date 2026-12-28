@@ -139,7 +139,21 @@ const residentLeisure = Object.freeze({
   "павел":["cafe","park","waterfront"],"кристина":["cafe","park","restaurant"],
   "андрей":["center","park","waterfront"],"ольга":["mall","center","cafe"]
 });
-const outingActivities = {cafe:"Свободное время",mall:"Свободное время",waterfront:"Свободное время",park:"Свободное время",restaurant:"Свободное время",center:"Свободное время",gym:"Свободное время"};
+const ordinaryWorkplaces=["office","center","cafe","mall","bank"];
+const outingActivities = {cafe:"Свободное время",mall:"Свободное время",waterfront:"Свободное время",park:"Свободное время",restaurant:"Свободное время",center:"Свободное время",gym:"Свободное время",office:"Свободное время",bank:"Свободное время"};
+// Named residents who already have leisure tastes but no authored work block.
+// A forecast only: it does not record that they arrived or finished a task.
+function ordinaryWorkday(character, now) {
+  const name = normalize(character?.name);
+  if (!Object.hasOwn(residentLeisure, name) || Object.hasOwn(plans, name)) return null;
+  if (isNightParkResident(character) || isStripClubStaff(character)) return null;
+  const day = now.getUTCDay();
+  const hour = now.getUTCHours() + now.getUTCMinutes() / 60;
+  if (!normalWorkdays.includes(day) || hour < 10 || hour >= 16) return null;
+  const locationId = weightedLeisureChoice(ordinaryWorkplaces, residentLeisure[name], hashKey(String(character.id) + "|work"));
+  if (!locationId) return null;
+  return { characterId: String(character.id), name: String(character.name), locationId, activity: "Рабочие дела" };
+}
 function hashKey(key){let hash=2166136261;for(const ch of key)hash=Math.imul(hash^ch.charCodeAt(0),16777619)>>>0;return hash;}
 // Stable weighted choice: first authored preference has weight 3, second
 // has weight 2, and other places have weight 1. No attendance is inferred.
@@ -190,7 +204,15 @@ function baseCityRoutine(character, now = new Date()) {
     return {characterId:String(character.id),name:String(character.name),locationId:"modelagency",
       scheduledZoneId:"modelagencystudio",activity:"Работа в модельном агентстве"};
   const plan = Object.hasOwn(plans, name) ? plans[name] : null;
-  if (!plan) return character.citySchedule ? personalOuting(character, now) : null;
+  if (!plan) {
+    const work = ordinaryWorkday(character, now);
+    if (work) return work;
+    if (Object.hasOwn(residentLeisure, name) || character.citySchedule) {
+      const outing = personalOuting(character, now);
+      if (outing) return outing;
+    }
+    return null;
+  }
   const day = now.getUTCDay();
   const hour = now.getUTCHours() + now.getUTCMinutes() / 60;
   if (!Number.isFinite(hour)) throw new TypeError("Invalid city time");

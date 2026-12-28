@@ -134,6 +134,19 @@ test("optional resident outings stay stable within each block and allow days of 
  assert.ok(visits>0&&rest>0);
  assert.equal(personalOuting({...c,name:"Неизвестный"},at("2026-12-07T19:00:00")),null);
 });
+test("named residents without an authored work block still keep weekday hours and evening plans",()=>{
+ const mark={id:"mark",name:"Марк",age:30};
+ const noon=new Date("2026-12-07T12:00:00Z");
+ const work=getCityRoutine(mark,noon);
+ assert.equal(work.activity,"Рабочие дела");
+ assert.ok(["office","center","cafe","mall","bank"].includes(work.locationId));
+ assert.deepEqual(work,getCityRoutine(mark,new Date("2026-12-07T12:20:00Z")));
+ assert.equal(getCityRoutine({id:"unknown",name:"Незнакомый",age:30},noon),null);
+ assert.equal(getCityRoutine(mark,new Date("2026-12-07T03:00:00Z")),null);
+ const evening=new Date("2026-12-07T19:10:00Z");
+ assert.deepEqual(getCityRoutine(mark,evening),personalOuting(mark,evening));
+ assert.equal(getCityRoutine({id:"alina",name:"Алина",age:27},noon).locationId,"office");
+});
 
 test("an adult resident without a named or registered schedule can have leisure destinations", () => {
   const resident = { id: "new-resident", name: "Леонид", age: 31 };
