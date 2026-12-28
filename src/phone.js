@@ -1355,7 +1355,9 @@ const characters = uniqueCharacters;
       }
       const expressive=keepSofiaPhoneEmotionalRegister(character,transcript,finalReply);
       const isSofia = String(character?.name||"").toLowerCase().includes("софия");
+      console.log("SOFIA CHECK:", isSofia, "TEXT:", expressive?.slice(0, 100));
       const processed = replaceSofiaRefusal(expressive, isSofia);
+      console.log("PROCESSED:", processed?.slice(0, 100));
       return isPhoneReplyRepetition(processed,transcript)?finalReply:processed;
     } catch {
       console.warn("Phone AI reply failed");
