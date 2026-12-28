@@ -120,6 +120,13 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   "в позе ножниц", "лёжа на спине с ногами на плечах", "сидя на лице", "в позе лотоса",
   "стоя у стены", "на четвереньках", "лёжа на животе"
 ];
+  const inviteLines = [
+    "Макс, приезжай. Я хочу тебя.",
+    "Макс, я одна дома. Приедешь?",
+    "Макс, мне скучно. Приезжай, я соскучилась.",
+    "Макс, я в спальне. Жду тебя.",
+    "Макс, приезжай сейчас. Я уже возбуждена."
+  ];
   const fantasyLines = [
     "Макс, в пентхаусе меня выебали втроём на фоне города. Я кончала и смотрела на огни.",
     "В частном самолёте меня трахали на высоте. Турбулентность только добавила.",
@@ -153,8 +160,11 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     "В отеле я сама встала на колени перед Владом. Отсосала, потом он меня выебал и кончил на лицо.",
     "На балконе я сама нагнулась перед Владом. Сказала «еби». Он выебал стоя."
   ];
+  const useInvite = parseInt(digest(worldId, cityMs, "invite").slice(0, 4), 16) % 4 === 0;
   const useFantasy = parseInt(digest(worldId, cityMs, "fantasy").slice(0, 4), 16) % 5 === 0;
-  const sofiaText = useFantasy
+  const sofiaText = useInvite
+    ? pick(inviteLines, digest(worldId, cityMs, "invite-text"))
+    : useFantasy
     ? pick(fantasyLines, digest(worldId, cityMs, "fantasy-text"))
     : special
     ? `Макс... ${special.sofia}. ${partner.name}.`
