@@ -52,7 +52,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const recentPartners = new Set((data.affairs || []).filter(a => cityMs - a.at < 2 * H).map(a => a.partnerId));
   
   // 75% regular lover (trainer more often), 25% random other guy
-  const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 8;
+  const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 6;
   let partner;
   if (useRegular && regular.length) {
     const trainer = regular.find(r => r.role === "trainer");
