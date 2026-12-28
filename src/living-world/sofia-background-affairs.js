@@ -177,7 +177,16 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     text: bragText
   });
   
-  const affairs = [...(data.affairs || []), { id: key, partnerId: partner.id, partnerName: partner.name, role: partner.role, place, at: cityMs }].slice(-16);
+  const affairs = [...(data.affairs || []), { 
+    id: key, 
+    partnerId: partner.id, 
+    partnerName: partner.name, 
+    role: partner.role, 
+    place, 
+    at: cityMs,
+    confirmed: true,
+    type: "sex"
+  }].slice(-16);
   
   return {
     ...next,
@@ -192,7 +201,7 @@ export function formatSofiaAffairsMemory({ world, worldId, actorId, cityMs }) {
   if (!data || data.worldId !== worldId || !Array.isArray(data.affairs)) return "";
   const recent = data.affairs.filter(a => cityMs - a.at < 7 * DAY).slice(-8);
   if (!recent.length) return "";
-  return "Недавние связи Софии: " + recent.map(a => 
-    `${a.partnerName} (${a.role}) ${a.place}`
+  return "Подтверждённый секс Софии: " + recent.map(a => 
+    `${a.partnerName} выебал её ${a.place}`
   ).join("; ") + ".";
 }
