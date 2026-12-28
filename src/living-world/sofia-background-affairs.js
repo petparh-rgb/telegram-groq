@@ -182,6 +182,20 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     ? `${partner.name} звонит Максу: "После тренировки выебал твою Софию в раздевалке. Она сама просила. Знаю, тебе нравится это слышать."`
     : `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она кончила. Ты же любишь когда её ебут другие."`;
   
+  
+  // Sofia initiates meetings herself
+  const initiateChance = parseInt(digest(worldId, cityMs, "initiate").slice(0, 4), 16) % 5 === 0;
+  if (initiateChance && regular.length) {
+    const target = pick(regular, digest(worldId, cityMs, "init-target"));
+    const initPlace = pick(["в отеле", "у него дома", "в машине"], digest(worldId, cityMs, "init-place"));
+    const initText = `Макс, я сама написала ${target.name}. Встречаемся ${initPlace}. Расскажу потом.`;
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId, 
+      key: "spouse:" + digest(worldId, cityMs, "init-call"),
+      cityMs, text: initText, ttl: 12 * H
+    });
+  }
+
   let next = enqueueSofiaPhoneUpdate({
     world,
     worldId,
