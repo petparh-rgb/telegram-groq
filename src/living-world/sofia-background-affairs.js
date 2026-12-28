@@ -48,15 +48,33 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
   if (cityMs - data.lastAt < gap) return { ...world, [field]: { ...data, regular } };
   
-  const partner = pick(regular, digest(worldId, cityMs));
+  // 70% regular lover, 30% random other guy
+  const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 7;
+  let partner;
+  if (useRegular && regular.length) {
+    partner = pick(regular, digest(worldId, cityMs));
+  } else {
+    const others = (roster || []).filter(p => {
+      const age = String(p?.age ?? "").trim();
+      const name = String(p?.name ?? "").trim();
+      return p?.id && /^\d+$/.test(age) && Number(age) >= 18 && Number(age) <= 50 &&
+        /муж|male|м/i.test(String(p?.gender ?? "")) && !/^макс/i.test(name) &&
+        !regular.some(r => r.id === p.id);
+    });
+    if (others.length) partner = pick(others, digest(worldId, cityMs, "casual"));
+    else if (regular.length) partner = pick(regular, digest(worldId, cityMs));
+  }
   if (!partner) return world;
   
+  const isCasual = !regular.some(r => r.id === partner.id);
   const places = {
     trainer: ["в раздевалке после тренировки", "в зале, когда все ушли"],
     staff: ["в офисе после работы", "у него дома"],
     lover: ["в отеле", "у него дома", "в машине"]
   };
-  const place = pick(places[partner.role] || places.lover, digest(worldId, cityMs, "place"));
+  const place = isCasual 
+    ? pick(["в отеле", "у него дома", "в машине", "в клубе"], digest(worldId, cityMs, "place"))
+    : pick(places[partner.role] || places.lover, digest(worldId, cityMs, "place"));
   const key = `affair:${digest(worldId, cityMs, partner.id)}`;
   
   const sofiaText = partner.role === "trainer"
