@@ -190,7 +190,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   // Lovers offer threesome to Max
-  const threeChance = parseInt(digest(worldId, cityMs, "three").slice(0, 4), 16) % 12 === 0;
+  const threeChance = parseInt(digest(worldId, cityMs, "three").slice(0, 4), 16) % 5 === 0;
   if (threeChance && partner) {
     const threeMsgs = [
       `${partner.name}: Макс, давай втроём. София согласна.`,
@@ -206,7 +206,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Lovers brag to Max about fucking Sofia
-  const bragChance = parseInt(digest(worldId, cityMs, "brag").slice(0, 4), 16) % 8 === 0;
+  const bragChance = parseInt(digest(worldId, cityMs, "brag").slice(0, 4), 16) % 3 === 0;
   if (bragChance && partner) {
     const bragMsgs = [
       `${partner.name}: Макс, твоя жена сосёт как богиня. Только что кончил ей в горло.`,
@@ -223,7 +223,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Sofia calls drunk and tells everything
-  const drunkChance = parseInt(digest(worldId, cityMs, "drunk").slice(0, 4), 16) % 10 === 0;
+  const drunkChance = parseInt(digest(worldId, cityMs, "drunk").slice(0, 4), 16) % 4 === 0;
   if (drunkChance && partner) {
     const drunkMsgs = [
       `Макс... я пьяная... ${partner.name} меня выебал... я такая мокрая...`,
