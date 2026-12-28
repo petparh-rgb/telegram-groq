@@ -25,6 +25,8 @@ export const bedroomActionCompositions=Object.freeze({
  [sofiaArtemKneelBedroom]:"София опустилась на колени перед Артёмом",
 });
 export const sofiaArtemVladBedroom = "homebedroom-sofia-artem-vlad";
+export const sofiaDildoKneelBedroom = "homebedroom-sofia-dildo-kneel";
+export const sofiaDildoSitBedroom = "homebedroom-sofia-dildo-sit";
 export const cityVladId = "a06945e9-f483-4c2b-afdc-de9aff345243";
 export const cityArtemId = "0129819b-5b1b-4509-bca6-8b4fc08f99ca";
 export const bedroomStoryCompositions = Object.freeze({
@@ -33,6 +35,8 @@ export const bedroomStoryCompositions = Object.freeze({
   [sofiaArtemBedroom]: Object.freeze([citySofiaId,cityArtemId]),
   ...Object.fromEntries(Object.keys(bedroomActionCompositions).map(key=>[key,Object.freeze([citySofiaId,cityArtemId])])),
   [sofiaArtemVladBedroom]: Object.freeze([citySofiaId,cityArtemId,cityVladId]),
+  [sofiaDildoKneelBedroom]: Object.freeze([citySofiaId]),
+  [sofiaDildoSitBedroom]: Object.freeze([citySofiaId]),
 });
 
 export function cityCompositionRoom(key) {
