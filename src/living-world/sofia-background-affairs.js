@@ -81,8 +81,15 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   };
   let place, special = "";
   if (isNight && parseInt(digest(worldId, cityMs, "night").slice(0, 4), 16) % 3 === 0) {
-    place = "в туалете клуба";
-    special = "oral";
+    const acts = [
+      { place: "в туалете клуба", special: "oral", sofia: "В клубе в туалете мне дали в рот", brag: "в туалете клуба твоя София мне в рот дала" },
+      { place: "в туалете клуба", special: "fuck", sofia: "В клубе в туалете меня выебали", brag: "в туалете клуба выебал твою Софию" },
+      { place: "в vip клуба", special: "fuck", sofia: "В vip клуба меня выебали", brag: "в vip выебал твою Софию" },
+      { place: "на танцполе", special: "finger", sofia: "На танцполе меня пальцами довели", brag: "на танцполе пальцами довёл твою Софию" }
+    ];
+    const act = pick(acts, digest(worldId, cityMs, "act"));
+    place = act.place;
+    special = act;
   } else if (isCasual) {
     place = pick(["в отеле", "у него дома", "в машине", "в клубе"], digest(worldId, cityMs, "place"));
   } else {
@@ -90,14 +97,14 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
   const key = `affair:${digest(worldId, cityMs, partner.id)}`;
   
-  const sofiaText = special === "oral"
-    ? `Макс... В клубе в туалете мне дали в рот. ${partner.name}.`
+  const sofiaText = special
+    ? `Макс... ${special.sofia}. ${partner.name}.`
     : partner.role === "trainer"
     ? `Макс... После тренировки тренер меня выебал в раздевалке. Ещё и в рот дал.`
     : `Макс, мне нужно кое-что рассказать... Я только что была с ${partner.name} ${place}.`;
   
-  const bragText = special === "oral"
-    ? `${partner.name} звонит Максу: "В клубе в туалете твоя София мне в рот дала. Сама встала на колени."`
+  const bragText = special
+    ? `${partner.name} звонит Максу: "${special.brag}. Она была в восторге."`
     : partner.role === "trainer"
     ? `${partner.name} звонит Максу: "После тренировки выебал твою Софию в раздевалке и дал ей в рот. Она сама просила."`
     : `${partner.name} звонит Максу: "Только что выебал твою Софию ${place}. Она была в восторге."`;
