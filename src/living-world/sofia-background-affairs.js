@@ -30,25 +30,19 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const data = world[field] || { worldId, lastAt: 0, regular: [], affairs: [] };
   if (data.worldId !== worldId) return world;
   
-  // Initialize regular lovers once
+  // Fixed regular lovers: Артём, Дмитрий, Влад
   let regular = data.regular || [];
   if (!regular.length) {
-    const all = (roster || []).filter(p => {
-      const age = String(p?.age ?? "").trim();
-      return p?.id && /^\d+$/.test(age) && Number(age) >= 18 && Number(age) <= 55 &&
-        /муж|male|м/i.test(String(p?.gender ?? "")) && !/^макс/i.test(p?.name ?? "");
+    const names = ["Артём", "Дмитрий", "Влад"];
+    const found = (roster || []).filter(p => {
+      const name = String(p?.name ?? "").trim();
+      return names.some(n => name.toLocaleLowerCase("ru-RU").includes(n.toLocaleLowerCase("ru-RU")));
     });
-    const trainers = all.filter(isTrainer);
-    const staff = all.filter(isStaff);
-    const others = all.filter(p => !isTrainer(p) && !isStaff(p));
-    
-    const pool = [
-      ...trainers.map(p => ({ id: p.id, name: p.name, role: "trainer" })),
-      ...staff.map(p => ({ id: p.id, name: p.name, role: "staff" })),
-      ...others.map(p => ({ id: p.id, name: p.name, role: "lover" }))
-    ];
-    // Exactly 3 regular lovers
-    regular = pool.slice(0, 3);
+    regular = found.slice(0, 3).map(p => ({
+      id: p.id,
+      name: p.name,
+      role: /артём/i.test(p.name) ? "trainer" : /дмитрий/i.test(p.name) ? "staff" : "lover"
+    }));
   }
   
   const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
