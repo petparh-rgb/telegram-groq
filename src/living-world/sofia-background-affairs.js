@@ -42,11 +42,13 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     const staff = all.filter(isStaff);
     const others = all.filter(p => !isTrainer(p) && !isStaff(p));
     
-    regular = [
-      ...trainers.slice(0, 1).map(p => ({ id: p.id, name: p.name, role: "trainer" })),
-      ...staff.slice(0, 2).map(p => ({ id: p.id, name: p.name, role: "staff" })),
-      ...others.slice(0, 2).map(p => ({ id: p.id, name: p.name, role: "lover" }))
+    const pool = [
+      ...trainers.map(p => ({ id: p.id, name: p.name, role: "trainer" })),
+      ...staff.map(p => ({ id: p.id, name: p.name, role: "staff" })),
+      ...others.map(p => ({ id: p.id, name: p.name, role: "lover" }))
     ];
+    // Exactly 3 regular lovers
+    regular = pool.slice(0, 3);
   }
   
   const gap = (0.5 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.5) * DAY;
