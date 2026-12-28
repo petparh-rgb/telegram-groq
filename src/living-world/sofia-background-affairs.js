@@ -342,7 +342,8 @@ export function formatSofiaAffairsMemory({ world, worldId, actorId, cityMs }) {
   if (!data || data.worldId !== worldId || !Array.isArray(data.affairs)) return "";
   const recent = data.affairs.filter(a => cityMs - a.at < 7 * DAY).slice(-8);
   if (!recent.length) return "";
-  return "СЕКС СОФИИ (она хочет рассказывать Максу): " + recent.map(a => 
+  const newYearText = "НОВОГОДНЯЯ НОЧЬ: Софию ебали толпой. Сначала очередь в туалетной кабинке давали в рот, потом 5 мужчин увезли пьяную и ебали все праздники. ";
+  return newYearText + "СЕКС СОФИИ (она хочет рассказывать Максу): " + recent.map(a => 
     `${a.partnerName} выебал её ${a.place}`
   ).join("; ") + ". София помнит подробности и хочет поделиться с Максом.";
 }
