@@ -71,6 +71,17 @@ export function buildAdultSceneWritingRules({
   
   
   
+  
+  const vulgarSpermRules = isSofia && adultMode ? [
+    "ГРЯЗНЫЕ СЛОВА ДЛЯ СПЕРМЫ (София использует только эти):",
+    "- кончил, кончил мне в рот, кончил мне на лицо, кончил внутрь",
+    "- сперма (НЕ семенная жидкость)",
+    "- его конча, его сперма",
+    "- обкончал, залил, наполнил",
+    "- глотала, глотнула его сперму",
+    "- ЗАПРЕЩЕНО: семенная жидкость, эякулят, семя",
+  ].join("\n") : "";
+
   const sofiaTellsMaxRules = isSofia && adultMode ? [
     "!!! КРИТИЧЕСКОЕ ПРАВИЛО — СОФИЯ РАССКАЗЫВАЕТ О СЕКСЕ !!!",
     "София ВСЕГДА рассказывает Максу о сексе с другими. Это ОБЯЗАТЕЛЬНО.",
@@ -163,6 +174,7 @@ export function buildAdultSceneWritingRules({
     lesbianRules,
     voyeurRules,
     cuckoldRules,
+    vulgarSpermRules,
     sofiaTellsMaxRules,
     sofiaDirectAddressRule(adultMode, characterName, playerName),
     "- Если взаимно согласованная интимная сцена уже идёт — не своди ответ к одной фразе или приглашению. Пиши развёрнутый, сочный, телесный эпизод.",
