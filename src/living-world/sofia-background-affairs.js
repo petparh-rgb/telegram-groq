@@ -104,6 +104,13 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
   const key = `affair:${digest(worldId, cityMs, partner.id)}`;
   
+  const fantasyLines = [
+    "Макс, меня сегодня выебали втроём. Роман, Артём и ещё один. Я кончила три раза.",
+    "В отеле меня трахали по очереди. Сначала в рот, потом раком, потом оба сразу.",
+    "На балконе ночью меня выебали. Город смотрел, а мне было плевать.",
+    "В машине на заднем сиденье меня трахали пока я сосала другому.",
+    "В VIP клуба меня пустили по кругу. Я глотала и просила ещё."
+  ];
   const trainerLines = [
     "После тренировки тренер меня выебал в раздевалке. Ещё и в рот дал, кончил на лицо.",
     "Роман после зала меня в раздевалке выебал раком. На коленях стояла и глотала.",
@@ -123,7 +130,10 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     "Влад меня выебал в отеле. Жёстко, кончил внутрь и на лицо.",
     "Влад на балконе меня выебал. Стояла, он сзади."
   ];
-  const sofiaText = special
+  const useFantasy = parseInt(digest(worldId, cityMs, "fantasy").slice(0, 4), 16) % 5 === 0;
+  const sofiaText = useFantasy
+    ? pick(fantasyLines, digest(worldId, cityMs, "fantasy-text"))
+    : special
     ? `Макс... ${special.sofia}. ${partner.name}.`
     : partner.role === "trainer"
     ? `Макс... ${pick(trainerLines, digest(worldId, cityMs, "trainer-text"))}`
