@@ -27,6 +27,7 @@ const photos=Object.freeze({
   "sofia-club-dance":locationPhoto(true,"nightclub","На танцполе","Ночь, музыка и близко.","sofia-club-dance",["nightclub"],"v2-club"),
   "sofia-club-dance-2":locationPhoto(true,"nightclub","Танцую","Просто танцую.","sofia-club-dance-2",["nightclub"],"v2-club"),
   "sofia-club-bent":locationPhoto(true,"nightclub","На танцполе","Ночь.","sofia-club-bent",["nightclub"],"v2-club"),
+  "sofia-gym-roman":locationPhoto(true,"gym","С тренером","После тренировки.","sofia-gym-roman",["gym"],"v2-gym"),
   "sofia-editorial-terrace-velvet":newEditorial(true,"fashion-night","Бархат после заката","Думала, что это платье просто тёмно-зелёное. У дверей, где свет падает сбоку, оно вдруг стало почти синим.",["restaurant","resthall","restterrace"]),
   "sofia-bedroom-cityview":locationPhoto(true,"home","У окна в спальне","Сижу и смотрю на город.","sofia-bedroom-cityview",["home","homebedroom"],"v2-home-robe"),
   "sofia-bedroom-cityview-bed":locationPhoto(true,"home","На кровати","Лежу и смотрю на город за окном.","sofia-bedroom-cityview-bed",["home","homebedroom"],"v2-home-bed"),
