@@ -90,3 +90,15 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     [field]: { worldId, lastAt: cityMs, regular, affairs }
   };
 }
+
+
+export function formatSofiaAffairsMemory({ world, worldId, actorId, cityMs }) {
+  if (actorId !== citySofiaId) return "";
+  const data = world?.city_sofia_background_affairs;
+  if (!data || data.worldId !== worldId || !Array.isArray(data.affairs)) return "";
+  const recent = data.affairs.filter(a => cityMs - a.at < 7 * DAY).slice(-5);
+  if (!recent.length) return "";
+  return "Недавние связи Софии: " + recent.map(a => 
+    `${a.partnerName} (${a.role}) ${a.place}`
+  ).join("; ") + ".";
+}

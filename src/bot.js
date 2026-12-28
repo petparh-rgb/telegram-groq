@@ -1,5 +1,5 @@
 import {advanceSofiaConfidence,classifySofiaConfidence,formatSofiaConfidenceMemory,readSofiaCallConfidence,rememberSofiaConfidence,sofiaConfidenceDue} from "./living-world/sofia-confidences.js";
-import {advanceSofiaBackgroundAffairs} from "./living-world/sofia-background-affairs.js";
+import {advanceSofiaBackgroundAffairs, formatSofiaAffairsMemory} from "./living-world/sofia-background-affairs.js";
 import {advanceSofiaSpouseReaction,didSofiaBankAsk,isSofiaBankRefusal,recordSofiaBankRefusal,sofiaSpouseReactionDue} from "./living-world/sofia-spouse-reactions.js";
 import {cityPhoneCallsOnly,markSofiaPhoneUpdateHeard,pickSofiaHomeUpdate,readSofiaPhoneUpdate,selectSofiaPhoneUpdates,sofiaHomeUpdateEventKey} from "./living-world/sofia-phone-updates.js";
 import {bankConsultationLine,bankStoryVisibility,isBankConsultationQuestion,recordBankConsultation} from "./living-world/bank-story-rollout.js";
