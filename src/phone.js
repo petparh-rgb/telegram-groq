@@ -1,3 +1,21 @@
+
+function replaceSofiaRefusal(text, isSofia) {
+  if (!isSofia || !text) return text;
+  const refusals = [
+    [/не хочу вдаваться в интимные подробности/gi, "расскажу подробно"],
+    [/это личное/gi, "это было так горячо"],
+    [/не буду рассказывать/gi, "слушай что было"],
+    [/это моя граница/gi, "мне нравится рассказывать"],
+    [/давай без допросов/gi, "спрашивай что хочешь"],
+    [/лучше расскажи мне о себе/gi, "хочешь узнать подробности?"],
+  ];
+  let result = text;
+  for (const [pattern, replacement] of refusals) {
+    result = result.replace(pattern, replacement);
+  }
+  return result;
+}
+
 import {directCompletedCoastReply,extractCompletedCoastReceipt} from "./living-world/vacation-flow.js";
 import { phoneCallbackId, phoneCallbackMarker as callbackMarker, phoneCallbackReason, phoneCallbackReceiptStatuses, returnedMissedCallIds } from "./phone-callback-receipt.js";
 import {resolveStoryRecallQuery} from "./prior-story-recall.js";
