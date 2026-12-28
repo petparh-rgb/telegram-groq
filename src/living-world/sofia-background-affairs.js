@@ -45,11 +45,11 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     })).slice(0, 4);
   }
   
-  const gap = (0.3 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.2) * DAY;
+  const gap = (0.05 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.05) * DAY;
   if (cityMs - data.lastAt < gap) return { ...world, [field]: { ...data, regular } };
   
   // Cooldown: don't repeat the same partner within 12 hours
-  const recentPartners = new Set((data.affairs || []).filter(a => cityMs - a.at < 12 * H).map(a => a.partnerId));
+  const recentPartners = new Set((data.affairs || []).filter(a => cityMs - a.at < 2 * H).map(a => a.partnerId));
   
   // 75% regular lover (trainer more often), 25% random other guy
   const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 8;
