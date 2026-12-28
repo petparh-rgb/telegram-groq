@@ -1912,6 +1912,7 @@ const phone = createPhoneSystem({
     const tripFact=formatOwnCompletedCoastReceipt({world:{[groupVacationField]:trip?.trip},worldId:String(worldId??""),actorId:String(characterId),
       cityMs:cityTimeAt(trip?.clock,tripNow).getTime(),realMs:tripNow});
     const privateConfidence=String(characterId)===citySofiaId&&worldId?await loadSofiaConfidence(String(worldId)):"";
+    const affairsMemory=String(characterId)===citySofiaId&&worldId?await loadSofiaAffairsMemory(String(worldId)):"";
     const worldContextLines = worldContext.split("\n");
     const routineContext = worldContextLines.find(line => line.startsWith("Текущее время города: "));
     const worldMemoryContext = worldContextLines.filter(line => line !== routineContext).join("\n");
@@ -3284,6 +3285,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
       const world=await worldLife.getCharacterContext(story.world_id,character.id,(await recallContextPromise).query,character);
       const note=story.world_id&&story.characters?.length===1&&String(character.id)===citySofiaId?
         await loadSofiaConfidence(String(story.world_id)):"";
+        const affairsMemory=String(story.world_id)?await loadSofiaAffairsMemory(String(story.world_id)):"";
       return [world,note].filter(Boolean).join("\n");
     },
     outgoingRelations: () => readShared.forCharacter(String(character.id), "outgoing-relations-v1", () => db("character_relationships", {
