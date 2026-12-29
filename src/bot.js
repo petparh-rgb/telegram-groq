@@ -1928,7 +1928,7 @@ const phone = createPhoneSystem({
     } catch (error) { logSafeError("Phone resident relationship context unavailable", error); }
     const memoryText = memories
       .slice(0, 12)
-      .map((item) => String(item.memory || "").trim().slice(0, 700))
+      .map((item) => String(item.memory || "").trim().slice(0, 400))
       .filter(Boolean)
       .join("\n")
       .slice(0, 5000);
@@ -1959,9 +1959,9 @@ const phone = createPhoneSystem({
       phoneAdultContext,
       memoryText ? "ДОЛГОСРОЧНЫЕ ВОСПОМИНАНИЯ (контекстные подсказки, не точная стенограмма):\n" + memoryText : "",
       phoneHistory ? "ПРЯМЫЕ ЗАПИСИ ТВОИХ ПРЕДЫДУЩИХ ТЕЛЕФОННЫХ РАЗГОВОРОВ (личное знание только твоё):\n" + phoneHistory : "",
-      archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (подсказки, проверяй по прямым записям):\n" + String(archivedFacts.context).slice(0, 1800) : "",
+      archivedFacts.context ? "ДОЛГОСРОЧНЫЙ АРХИВ ФАКТОВ (подсказки, проверяй по прямым записям):\n" + String(archivedFacts.context).slice(0, 1000) : "",
       archivedFacts.directEvidence ? "ПРЯМЫЕ СООБЩЕНИЯ ИЗ АРХИВА ИСТОРИЙ (первичные источники, доступны только тебе):\n" + String(archivedFacts.directEvidence).slice(-3500) : "",
-      worldMemoryContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldMemoryContext.slice(-2500) : "",
+      worldMemoryContext ? "ИЗВЕСТНЫЕ ТЕБЕ СОБЫТИЯ И ТЕКУЩАЯ ЖИЗНЬ:\n" + worldMemoryContext.slice(-1500) : "",
       privateConfidence,
     ].filter(Boolean).join("\n\n");
   },
