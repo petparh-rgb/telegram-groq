@@ -444,7 +444,7 @@ async function requestGigaChat(params, deadline) {
       messages: params.messages,
       temperature: params.temperature ?? 0.7,
       max_tokens: params.max_tokens,
-      stream: false,
+      stream: true,
     }),
     timeoutMs: deadline.limit(45_000),
     ca: GIGACHAT_CA_CERT || undefined,
