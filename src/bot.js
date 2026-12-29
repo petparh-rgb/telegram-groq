@@ -179,7 +179,7 @@ import { filterWorldCharacterMemories } from "./world-memory-scope.js";
 import { asksForStoryRecall, focusedStoryEvidence, prepareStoryRecall, readPreviousStoryEvidence, storyMemoryQuery } from "./prior-story-recall.js";
 
 function mergeStoryRecallEvidence(archive, previous) {
-  return String(previous || archive?.rankedEvidence || archive?.directEvidence || "").slice(0, 1_500);
+  return String(previous || archive?.rankedEvidence || archive?.directEvidence || "").slice(0, 800);
 }
 
 // The loader is initialized before phone callbacks are registered; its db
@@ -204,7 +204,7 @@ function safeErrorMessage(error) {
     .replace(/https?:\/\/[^\s"'<>]+/g, "[REDACTED_URL]")
     .replace(/Api-Key\s+[^\s"'<>]+/gi, "Api-Key [REDACTED]")
     .replace(/Basic\s+[^\s"'<>]+/gi, "Basic [REDACTED]")
-    .slice(0, 1800);
+    .slice(0, 1000);
 }
 
 function logSafeError(label, error) {
@@ -275,7 +275,7 @@ function makeProviderHttpError(provider, response, bodyText = "") {
     .replace(/https?:\/\/[^\s"'<>]+/g, "[REDACTED_URL]")
     .replace(/Api-Key\s+[^\s"'<>]+/gi, "Api-Key [REDACTED]")
     .replace(/Basic\s+[^\s"'<>]+/gi, "Basic [REDACTED]")
-    .slice(0, 1600);
+    .slice(0, 800);
   const error = new Error(
     `${provider} request failed (${response.status})${detail ? `: ${detail}` : ""}`
   );
@@ -473,7 +473,7 @@ function normalizeZaiMessages(messages) {
   }
   return normalized;
 }
-const MAX_PROVIDER_CONTEXT_CHARS = 12_000;
+const MAX_PROVIDER_CONTEXT_CHARS = 8_000;
 
 function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_CONTEXT_CHARS, systemBudgetChars = null) {
   const limited = limitProviderMessages(messages, maxChars, systemBudgetChars
@@ -4146,7 +4146,7 @@ ${rejectedText ? `ПРЕДЫДУЩИЙ НЕПОДХОДЯЩИЙ ОТВЕТ (НЕ
 ${rejectedText}` : ""}
 `;
 
-  let lastRejectedAnswer = String(rejectedText || "").slice(0, 1800);
+  let lastRejectedAnswer = String(rejectedText || "").slice(0, 1000);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const result = await groq.chat.completions.create({
@@ -4207,7 +4207,7 @@ ${rejectedText}` : ""}
         );
         if (verifiedAnswer && !findDeliveryDuplicate(verifiedAnswer, [...recentReplyTexts, ...sameTurnTexts]) &&
           !hasForeignSpeakerHeading(verifiedAnswer, character.name, [playerName, ...story.characters.filter(other => String(other.id) !== String(character.id)).map(other => other.name)])) return verifiedAnswer;
-        lastRejectedAnswer = String(answer).slice(0, 1800);
+        lastRejectedAnswer = String(answer).slice(0, 1000);
         console.warn("Mandatory character response rejected by output integrity guard; retrying", {
           characterName: String(character.name || "").slice(0, 80),
           attempt: attempt + 1,
@@ -4215,7 +4215,7 @@ ${rejectedText}` : ""}
         });
         continue;
       }
-      lastRejectedAnswer = String(answer || lastRejectedAnswer).slice(0, 1800);
+      lastRejectedAnswer = String(answer || lastRejectedAnswer).slice(0, 1000);
     } catch (error) {
       if (error?.code === "CONTENT_FILTERED") throw error;
       logSafeError("Mandatory character response fallback failed", error);
