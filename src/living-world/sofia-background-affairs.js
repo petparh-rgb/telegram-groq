@@ -73,8 +73,8 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   if (useRegular && regular.length) {
     const trainer = regular.find(r => r.role === "trainer");
     // Trainer gets picked more often
-    const pool = trainer && parseInt(digest(worldId, cityMs, "trainer").slice(0, 4), 16) % 3 === 0
-      ? [trainer, trainer, ...regular]
+    const pool = trainer && parseInt(digest(worldId, cityMs, "trainer").slice(0, 4), 16) % 5 === 0
+      ? [trainer, ...regular]
       : regular;
     const available = pool.filter(p => !recentPartners.has(p.id));
     partner = pick(available.length ? available : pool, digest(worldId, cityMs));
