@@ -3278,8 +3278,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
   const sofiaVocabularyPromise=ownSofia?story._readSofiaVocabulary?.():"";
-  const personalContextPromise=loadJoinedCharacterContext(story,character,30,sceneState,storySummary,groupPlan,readShared);
-  const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"100"}));
+  const personalContextPromise=loadJoinedCharacterContext(story,character,15,sceneState,storySummary,groupPlan,readShared);
+  const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"50"}));
   const recallContextPromise=personalContextPromise.then(async context=>{
     const raw=storyMemoryQuery(context.history);
     const characters=asksForStoryRecall(raw)?[...context.story.characters,...await libraryCharactersPromise]:[];
