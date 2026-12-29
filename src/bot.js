@@ -1934,7 +1934,7 @@ const phone = createPhoneSystem({
       .slice(0, 5000);
     // Include a broader, chronological window; per-call summaries preserve older details
     // while raw excerpts remain available for exact wording and source attribution.
-    const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("\n\n").slice(-16000);
+    const phoneHistory = phoneTranscripts.filter(Boolean).reverse().join("\n\n").slice(-4000);
     const archivedFacts = await getArchivedFactContext(memoryStory?.id || null, characterId, query, {
       chatId,worldId,
       characterName: memoryCharacter?.name || "Персонаж",
