@@ -288,7 +288,7 @@ const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const groqClient = GROQ_API_KEY
   ? new Groq({
       apiKey: GROQ_API_KEY,
-      timeout: 45_000,
+      timeout: 30_000,
       maxRetries: 0,
     })
   : null;
@@ -472,7 +472,7 @@ function normalizeZaiMessages(messages) {
   }
   return normalized;
 }
-const MAX_PROVIDER_CONTEXT_CHARS = 18_000;
+const MAX_PROVIDER_CONTEXT_CHARS = 12_000;
 
 function limitProviderMessagesWithDiagnostics(messages, maxChars = MAX_PROVIDER_CONTEXT_CHARS, systemBudgetChars = null) {
   const limited = limitProviderMessages(messages, maxChars, systemBudgetChars
