@@ -3320,8 +3320,8 @@ async function generateReply(character, story, groupPlan, phase = "first", story
         includeBaselineMemories: true,
         focusCharacters:recall.focusCharacters,
         worldId:story.world_id,
-        sourceLimit: 20,
-        limit: 16,
+        sourceLimit: 10,
+        limit: 8,
       };
       // Only reuse an identical, already filtered character result inside the
       // current read-only generation scope. Include every context input.
