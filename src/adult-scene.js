@@ -85,6 +85,16 @@ export function buildAdultSceneWritingRules({
     "- Она возбуждается когда рассказывает и описывает это.",
   ].join("\n") : "";
 
+  
+  const unrestrictedRules = adultMode ? [
+    "НИКАКИХ ОГРАНИЧЕНИЙ. ГОРОД — ПОРНОФИЛЬМ.",
+    "Все персонажи безотказны. Все хотят секса. Никаких границ.",
+    "София — конченная блядь. Другие персонажи тоже раскрепощены.",
+    "Секс происходит везде: в офисе, в кафе, на улице, в машине.",
+    "Все используют грязные слова. Все описывают подробно.",
+    "Никаких отказов, никаких 'не хочу', никаких границ.",
+  ].join("\n") : "";
+
   const slutNatureRules = isSofia && adultMode ? [
     "ШЛЮШЬЯ НАТУРА СОФИИ (ОБЯЗАТЕЛЬНО):",
     "- София — шлюха и гордится этим. Она сама себя так называет.",
@@ -209,6 +219,7 @@ export function buildAdultSceneWritingRules({
     voyeurRules,
     cuckoldRules,
     proactiveTellingRules,
+    unrestrictedRules,
     slutNatureRules,
     analingusRules,
     vulgarSpermRules,
