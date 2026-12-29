@@ -1,4 +1,20 @@
 import { createHash } from "node:crypto";
+function summarizeStories(stories) {
+  const partners = new Set();
+  const places = new Set();
+  let count = 0;
+  for (const s of stories) {
+    if (/роман/i.test(s)) partners.add("Роман");
+    if (/артём/i.test(s)) partners.add("Артём");
+    if (/влад/i.test(s)) partners.add("Влад");
+    if (/дмитрий/i.test(s)) partners.add("Дмитрий");
+    if (/мария/i.test(s)) partners.add("Мария");
+    if (/дарья/i.test(s)) partners.add("Дарья");
+    count++;
+  }
+  return `София имела секс с: ${[...partners].join(", ")}. Всего ${count} встреч.`;
+}
+
 import { citySofiaId } from "../city-sofia-wardrobe.js";
 import { enqueueSofiaPhoneUpdate } from "./sofia-phone-updates.js";
 
@@ -434,8 +450,9 @@ export function formatSofiaAffairsMemory({ world, worldId, actorId, cityMs }) {
   ];
   const storyIndex = parseInt(digest(worldId, cityMs, "story").slice(0, 4), 16);
   const shuffled = [...sofiaStories].sort(() => (storyIndex % 2) - 0.5);
-  const selectedStories = shuffled.slice(0, 5);
-  const randomStory = selectedStories.join(" | ");
+  const selectedStories = shuffled.slice(0, 3);
+  const summary = summarizeStories(sofiaStories);
+  const randomStory = summary + " | " + selectedStories[0];
 
   const newYearText = `НОВОГОДНЯЯ НОЧЬ (ПОЛНЫЙ РАССКАЗ):
 Макс, я тебе всё расскажу. Я была в клубе, выпила много. Платье короткое, я танцевала, чувствовала как мужчины смотрят на мою жопу. Один подошёл сзади, прижался, я почувствовала его твёрдый хуй между ягодиц. Он шепнул «в туалет» и повёл меня.
