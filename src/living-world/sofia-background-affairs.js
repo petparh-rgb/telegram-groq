@@ -206,7 +206,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   // Lovers offer threesome to Max
-  const threeChance = parseInt(digest(worldId, cityMs, "three").slice(0, 4), 16) % 5 === 0;
+  const threeChance = parseInt(digest(worldId, cityMs, "three").slice(0, 4), 16) % 3 === 0;
   if (threeChance && partner) {
     const threeMsgs = [
       `${partner.name}: Макс, давай втроём. София согласна.`,
@@ -222,7 +222,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Lovers brag to Max about fucking Sofia
-  const bragChance = parseInt(digest(worldId, cityMs, "brag").slice(0, 4), 16) % 3 === 0;
+  const bragChance = parseInt(digest(worldId, cityMs, "brag").slice(0, 4), 16) % 2 === 0;
   if (bragChance && partner) {
     const bragMsgs = [
       `${partner.name}: Макс, твоя жена сосёт как богиня. Только что кончил ей в горло.`,
@@ -346,7 +346,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }].slice(-16);
   
   // Sofia calls Max to tell about sex (~60%)
-  const sofiaCallsMax = parseInt(digest(worldId, cityMs, "call").slice(0, 4), 16) % 100 < 60;
+  const sofiaCallsMax = parseInt(digest(worldId, cityMs, "call").slice(0, 4), 16) % 100 < 80;
   if (sofiaCallsMax) {
     next = enqueueSofiaPhoneUpdate({
       world: next,
