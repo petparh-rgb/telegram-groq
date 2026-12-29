@@ -227,16 +227,58 @@ function readLedger(world,worldId){
 // Day-based rotation: bedroom scenes cycle by day of week
 const dayRotation = (cityMs) => Math.floor(cityMs / 86400000) % 3;
 
+
+const sexyPostCaptions = [
+  "После тренировки... 🔥",
+  "Кто-то хорошо поработал сегодня 😏",
+  "Устала, но довольна",
+  "Лучший день",
+  "Не могу перестать улыбаться",
+  "Кто хочет продолжения?",
+  "Ещё один... и ещё один...",
+  "Мои любимые",
+  "Сегодня было жарко",
+  "Кто следующий?",
+];
+
 export function readSofiaPhotoPosts(world,worldId,cityMs,mature){
  const s=readLedger(world,worldId);
  return {startedAt:s?.startedAt??null,posts:(s?.posts||[]).filter(p=>p.at<=cityMs&&photos[p.scene].mature===mature)};
 }
+
+const sexyPostCaptions = [
+  "После тренировки... 🔥",
+  "Кто-то хорошо поработал сегодня 😏",
+  "Устала, но довольна",
+  "Лучший день",
+  "Не могу перестать улыбаться",
+  "Кто хочет продолжения?",
+  "Ещё один... и ещё один...",
+  "Мои любимые",
+  "Сегодня было жарко",
+  "Кто следующий?",
+];
+
 export function readSofiaPublicPhotoTopics(world,worldId,cityMs){
  return readSofiaPhotoPosts(world,worldId,cityMs,false).posts.map(entry=>{
    const copy=photos[entry.scene];
    return {id:sofiaPublishedPhotoId({worldId,entry,copy}),topic:copy.topic,at:entry.at};
  });
 }
+
+const sexyPostCaptions = [
+  "После тренировки... 🔥",
+  "Кто-то хорошо поработал сегодня 😏",
+  "Устала, но довольна",
+  "Лучший день",
+  "Не могу перестать улыбаться",
+  "Кто хочет продолжения?",
+  "Ещё один... и ещё один...",
+  "Мои любимые",
+  "Сегодня было жарко",
+  "Кто следующий?",
+];
+
 export function sofiaPhotoWorkDue(world,worldId,realMs){
  if(!canStamp(realMs)||cityClockPending(world)||readCityClock(world?.city_clock)?.paused)return false;
  const s=readLedger(world,worldId);
@@ -246,6 +288,20 @@ export function sofiaPhotoWorkDue(world,worldId,realMs){
 export const hasSofiaPhotoAuthor=roster=>Array.isArray(roster)&&roster.some(c=>
  String(c?.id)===citySofiaId&&String(c.name||"").trim().toLowerCase()==="софия"&&
  /^\d{1,3}$/u.test(String(c.age))&&Number(c.age)>=18&&Number(c.age)<=120);
+
+const sexyPostCaptions = [
+  "После тренировки... 🔥",
+  "Кто-то хорошо поработал сегодня 😏",
+  "Устала, но довольна",
+  "Лучший день",
+  "Не могу перестать улыбаться",
+  "Кто хочет продолжения?",
+  "Ещё один... и ещё один...",
+  "Мои любимые",
+  "Сегодня было жарко",
+  "Кто следующий?",
+];
+
 export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityMs}={}){
  if(typeof worldId!=="string"||!worldId||!Array.isArray(roster)||!(assets instanceof Map)||!assets.size||
     !canStamp(cityMs)||!sofiaPhotoWorkDue(world,worldId,realMs))return world;
