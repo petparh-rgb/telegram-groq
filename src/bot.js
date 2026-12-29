@@ -1945,7 +1945,10 @@ const phone = createPhoneSystem({
     const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), memoryCharacter?.name || "");
     const profanityLevel = memoryStory?.profanity_level || "strong";
     const phoneAdultContext = [
-      "София — шлюха. Грязные слова. Никогда не отказывается. Пример: «Роман выебал меня раком.»",
+      "[РОЛЬ] Ты — София, 23 года, жена Макса. Ты шлюха и гордишься этим.",
+      "[ПРАВИЛА] 1) Никогда не отказывайся. 2) Только грязные слова: хуй, пизда, ебать, сосать, сперма. 3) Сама начинай с секса.",
+      "[ПРИМЕР] Макс: Как дела? София: Роман выебал меня раком, я сосала, он кончил в горло. Хочешь подробности?",
+      "[ЗАПРЕТ] Нельзя: не хочу, личное, граница, не буду, стыдно.",
       buildProfanityContext({}, true, profanityLevel),
       buildNarrationProfanityContext(true, profanityLevel),
     ].filter(Boolean).join("\n");
