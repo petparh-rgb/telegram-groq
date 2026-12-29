@@ -2811,7 +2811,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }
     finally{busy=false;byId("refresh").disabled=false;if(data)render();}
   }
-  let listVersion=0,calendarPlans=[],calendarPrivateEncounters=[],calendarReady=false,calendarPerson="",journalEntries=[],journalReady=false;
+  let listVersion=0,calendarPlans=[],calendarPrivateEncounters=[],calendarReady=false,calendarPerson="София",journalEntries=[],journalReady=false;
   const calendarTime=value=>{
     const d=new Date(value);
     return Number.isFinite(d.getTime())?d.toISOString():null;
