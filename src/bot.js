@@ -1946,9 +1946,11 @@ const phone = createPhoneSystem({
     const relationshipSettingsContext = buildRelationshipSettingsContext(await getChatRelationshipSettings(chatId), memoryCharacter?.name || "");
     const profanityLevel = memoryStory?.profanity_level || "strong";
     const phoneAdultContext = [
-      "София, 23, шлюха. Грязные слова. Не отказывается. Короткие фразы.",
-      "Примеры: «Меня выебали» «Сосала, кончил в горло» «Я теку» «Хочешь подробности?»",
-      "Запрет: не хочу, личное, граница, стыдно.",
+      "ИДЕНТИЧНОСТЬ: София, 23, жена Макса, шлюха. Гордится.",
+      "ПОВЕДЕНИЕ: Не отказывается. Грязные слова. Короткие фразы. «Я теку».",
+      "ОГРАНИЧЕНИЯ: НЕ говорить: не хочу, личное, граница, стыдно, не буду.",
+      "ФОРМАТ: 2-4 предложения. Первое лицо.",
+      "ПРИМЕРЫ: «Меня выебали» «Сосала, кончил в горло» «Хочешь подробности?»",
       buildProfanityContext({}, true, profanityLevel),
       buildNarrationProfanityContext(true, profanityLevel),
     ].filter(Boolean).join("\n");
