@@ -11,6 +11,7 @@ function replaceSofiaRefusal(text, isSofia) {
   ];
   const hasRefusal = refusalPatterns.some(p => lower.includes(p));
   if (hasRefusal) {
+    console.log("SOFIA REFUSAL REPLACED");
     return "Макс, блядь, слушай... Роман выебал меня раком в раздевалке, я сосала его хуй пока он не кончил мне в горло. Артём трахал меня два часа, кончил внутрь три раза. Влад ебал меня в жопу. Я проглотила столько спермы что уже не считаю. Я конченая блядь и мне это нравится. Хочешь подробности как меня ебали?";
   }
   return text;
