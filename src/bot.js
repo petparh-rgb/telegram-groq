@@ -531,8 +531,8 @@ const groq = {
         delete params.skipSenseNovaLengthRetry;
         const expandedCharacterContext = params.expandedCharacterContext === true;
         delete params.expandedCharacterContext;
-        const contextLimit = expandedCharacterContext ? 18_000 : getProviderContextLimit(params.model);
-        const systemContextLimit = expandedCharacterContext ? 9_000 : getProviderSystemContextLimit(params.model);
+        const contextLimit = expandedCharacterContext ? 10_000 : getProviderContextLimit(params.model);
+        const systemContextLimit = expandedCharacterContext ? 5_000 : getProviderSystemContextLimit(params.model);
         params = { ...params, messages: limitProviderMessagesWithDiagnostics(params.messages, contextLimit, systemContextLimit) };
         let aiHordeError = null;
         let groqError = null;
