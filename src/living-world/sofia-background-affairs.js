@@ -495,7 +495,7 @@ export function formatSofiaAffairsMemory({ world, worldId, actorId, cityMs }) {
   const skills = data.skills || { oral: 50, vaginal: 50, anal: 30, lesbian: 40, group: 20 };
   const skillsText = formatSkills(skills);
   const storyIndex = parseInt(digest(worldId, cityMs, "story").slice(0, 4), 16) % sofiaStories.length;
-  const randomStory = repText + ". Настроение: " + currentMood + ". " + sofiaStories[storyIndex];
+  const randomStory = repText + ". " + skillsText + ". Настроение: " + currentMood + ". " + sofiaStories[storyIndex];
 
   const newYearText = `НОВОГОДНЯЯ НОЧЬ (ПОЛНЫЙ РАССКАЗ):
 Макс, я тебе всё расскажу. Я была в клубе, выпила много. Платье короткое, я танцевала, чувствовала как мужчины смотрят на мою жопу. Один подошёл сзади, прижался, я почувствовала его твёрдый хуй между ягодиц. Он шепнул «в туалет» и повёл меня.
