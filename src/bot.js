@@ -1,4 +1,5 @@
 import {advanceSofiaConfidence,classifySofiaConfidence,formatSofiaConfidenceMemory,readSofiaCallConfidence,rememberSofiaConfidence,sofiaConfidenceDue} from "./living-world/sofia-confidences.js";
+import { getCached, setCache } from "./cache.js";
 import {advanceSofiaBackgroundAffairs, formatSofiaAffairsMemory} from "./living-world/sofia-background-affairs.js";
 import {advanceFriendAffairs, formatFriendAffairsMemory} from "./living-world/friend-affairs.js";
 import {formatSofiaGossip} from "./living-world/sofia-gossip.js";
@@ -3278,7 +3279,11 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   if(ownSofia&&story._sofiaAffectionReply)return story._sofiaAffectionReply;
   if(outfit?.directReply||storyGift?.directReply)return outfit?.directReply||storyGift.directReply;
   const sofiaVocabularyPromise=ownSofia?story._readSofiaVocabulary?.():"";
-  const personalContextPromise=loadJoinedCharacterContext(story,character,15,sceneState,storySummary,groupPlan,readShared);
+  const contextKey = `ctx:${story.id}:${character.id}`;
+  const cachedContext = getCached(contextKey);
+  const personalContextPromise = cachedContext 
+    ? Promise.resolve(cachedContext)
+    : loadJoinedCharacterContext(story,character,15,sceneState,storySummary,groupPlan,readShared).then(ctx => { setCache(contextKey, ctx); return ctx; });
   const libraryCharactersPromise=readShared("character-library",()=>db("characters",{select:"id,name,age,gender,profession,appearance,personality,backstory,speech_style,relationship,attraction_preferences",order:"created_at.desc",limit:"50"}));
   const recallContextPromise=personalContextPromise.then(async context=>{
     const raw=storyMemoryQuery(context.history);
