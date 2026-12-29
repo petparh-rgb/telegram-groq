@@ -53,9 +53,9 @@ export function readBackgroundEngagement(post,{worldId,mode,cityMs}){
  const audience=banking?cityBankClients:cityPopulation;
  const hours=Math.floor((cityMs-post.at)/MIN)/60;
  const growth=Math.min(1,Math.sqrt(Math.max(0,(hours-0.15)/(banking?38:29))));
- const basis=banking?240+reach*2:election?150+reach*2:mode==="news"?36+reach:photo?25+reach:8+Math.floor(reach/2);
+ const basis=banking?240+reach*2:election?150+reach*2:mode==="news"?36+reach:photo?50+reach*2:8+Math.floor(reach/2);
  const likes=Math.max(0,Math.floor(audience*basis*growth/10000));
- const commentTarget=banking?12+reach%25:election?8+reach%19:3+reach%10;
+ const commentTarget=banking?12+reach%25:election?8+reach%19:photo?8+reach%15:3+reach%10;
  const commentCount=Math.min(likes,Math.floor(commentTarget*growth));
  const chosen=copy[channel].map(([author,text],i)=>({id:"background-"+post.id+"-"+i,author,text,
   order:seed(worldId,post.id,channel,i),age:(i+1)*H})).sort((a,b)=>a.order-b.order);
