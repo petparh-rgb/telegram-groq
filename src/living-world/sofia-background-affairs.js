@@ -353,7 +353,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
       worldId,
       key: `sofia-calls:${digest(worldId, cityMs, "self-call").slice(0, 24)}`,
       cityMs: cityMs + 30 * 60_000,
-      text: "София сама позвонила Максу. Она возбуждена и хочет рассказать как её ебали."
+      text: "📲 София звонит! Она хочет рассказать как её ебали."
     });
   }
 
