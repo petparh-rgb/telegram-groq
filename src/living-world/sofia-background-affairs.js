@@ -49,7 +49,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   // Fixed regular lovers: Роман (тренер), Артём, Дмитрий, Влад, Мария, Дарья
   let regular = data.regular || [];
   if (!regular.length) {
-    const names = ["Роман", "Артём", "Дмитрий", "Влад", "Мария", "Дарья"];
+    const names = ["Роман", "Артём", "Дмитрий", "Влад", "Мария", "Дарья", "Виктория"];
     const found = (roster || []).filter(p => {
       const name = String(p?.name ?? "").trim();
       return names.some(n => name.toLocaleLowerCase("ru-RU").includes(n.toLocaleLowerCase("ru-RU")));
@@ -57,7 +57,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     regular = found.map(p => ({
       id: p.id,
       name: p.name,
-      role: /роман/i.test(p.name) ? "trainer" : /мария|дарья/i.test(p.name) ? "girlfriend" : /артём/i.test(p.name) ? "lover" : /дмитрий/i.test(p.name) ? "staff" : "lover"
+      role: /роман/i.test(p.name) ? "trainer" : /мария|дарья|виктория/i.test(p.name) ? "girlfriend" : /артём/i.test(p.name) ? "lover" : /дмитрий/i.test(p.name) ? "staff" : "lover"
     })).slice(0, 4);
   }
   
