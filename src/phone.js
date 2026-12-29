@@ -15,14 +15,7 @@ function replaceSofiaRefusal(text, isSofia) {
   const hasRefusal = refusalPatterns.some(p => lower.includes(p));
   if (hasRefusal) {
     console.log("SOFIA REFUSAL REPLACED");
-    const responses = [
-      "Макс, блядь... Меня выебали раком, я сосала, кончил в горло. Хочешь подробности?",
-      "Слушай, Артём трахал меня два часа, кончил внутрь три раза. Я такая мокрая была...",
-      "Влад ебал меня в жопу сегодня. Я конченая блядь и мне нравится. Рассказать как?",
-      "Макс, меня сегодня ебали трое. Я вся в сперме. Хочешь узнать кто?",
-      "Меня научили глубоко сосать. Теперь беру до горла. Хочешь чтобы показала?",
-    ];
-    return responses[Math.floor(Math.random() * responses.length)];
+    return null; // Let AI generate the response
   }
   return text;
 }
