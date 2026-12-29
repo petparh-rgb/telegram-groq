@@ -345,8 +345,8 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     type: "sex"
   }].slice(-16);
   
-  // Sofia calls Max to tell about sex (~40%)
-  const sofiaCallsMax = parseInt(digest(worldId, cityMs, "call").slice(0, 4), 16) % 100 < 40;
+  // Sofia calls Max to tell about sex (~60%)
+  const sofiaCallsMax = parseInt(digest(worldId, cityMs, "call").slice(0, 4), 16) % 100 < 60;
   if (sofiaCallsMax) {
     next = enqueueSofiaPhoneUpdate({
       world: next,
