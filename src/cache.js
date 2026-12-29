@@ -20,3 +20,25 @@ export function setCache(key, value) {
     cache.delete(oldest);
   }
 }
+
+// Response cache for AI answers
+const responseCache = new Map();
+const RESPONSE_TTL = 300000; // 5 minutes
+
+export function getCachedResponse(key) {
+  const item = responseCache.get(key);
+  if (!item) return null;
+  if (Date.now() - item.time > RESPONSE_TTL) {
+    responseCache.delete(key);
+    return null;
+  }
+  return item.value;
+}
+
+export function setCachedResponse(key, value) {
+  responseCache.set(key, { value, time: Date.now() });
+  if (responseCache.size > 50) {
+    const oldest = responseCache.keys().next().value;
+    responseCache.delete(oldest);
+  }
+}
