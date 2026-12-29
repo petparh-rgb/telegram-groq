@@ -432,7 +432,10 @@ export function formatSofiaAffairsMemory({ world, worldId, actorId, cityMs }) {
     "НА БАЛКОНЕ: Артём выебал Софию на балконе ночью. Она стонала громко, соседи могли слышать.",
     "В ДУШЕ: Влад зашёл к Софии в душ. Она сосала ему под водой, потом он трахал её прижав к стене.",
   ];
-  const randomStory = sofiaStories[parseInt(digest(worldId, cityMs, "story").slice(0, 4), 16) % sofiaStories.length];
+  const storyIndex = parseInt(digest(worldId, cityMs, "story").slice(0, 4), 16);
+  const shuffled = [...sofiaStories].sort(() => (storyIndex % 2) - 0.5);
+  const selectedStories = shuffled.slice(0, 5);
+  const randomStory = selectedStories.join(" | ");
 
   const newYearText = `НОВОГОДНЯЯ НОЧЬ (ПОЛНЫЙ РАССКАЗ):
 Макс, я тебе всё расскажу. Я была в клубе, выпила много. Платье короткое, я танцевала, чувствовала как мужчины смотрят на мою жопу. Один подошёл сзади, прижался, я почувствовала его твёрдый хуй между ягодиц. Он шепнул «в туалет» и повёл меня.
