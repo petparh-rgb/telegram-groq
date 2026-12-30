@@ -259,7 +259,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     const loverMsg = pick(loverMsgs, digest(worldId, cityMs, "lover-msg"));
     next = enqueueSofiaPhoneUpdate({
       world: next, worldId,
-      key: "spouse:" + digest(worldId, cityMs, "lover-call"),
+      key: "sofia-calls:" + digest(worldId, cityMs, "lover-call"),
       cityMs, text: loverMsg, ttl: 2 * H
     });
   }
@@ -344,7 +344,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     const loverMsg = pick(loverMsgs, digest(worldId, cityMs, "lover-msg"));
     next = enqueueSofiaPhoneUpdate({
       world: next, worldId,
-      key: "spouse:" + digest(worldId, cityMs, "lover-call"),
+      key: "sofia-calls:" + digest(worldId, cityMs, "lover-call"),
       cityMs, text: loverMsg, ttl: 8 * H
     });
   }
