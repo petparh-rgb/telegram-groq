@@ -309,7 +309,7 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
  for(const mature of [false,true]){
    // no hour gate for mature
    const last=old.filter(p=>photos[p.scene].mature===mature).at(-1);
-   if(last&&(cityMs-last.at<(mature?6:4)*H||realMs-last.realAt<20*MIN))continue;
+   if(last&&(cityMs-last.at<(mature?2:2)*H||realMs-last.realAt<10*MIN))continue;
    const day = Math.floor(cityMs / DAY);
    const edition=Object.keys(photos).filter(scene=>photos[scene].mature===mature&&!photos[scene].look&&assets.has(scene)&&!used.has(scene)&&
      (!photos[scene].draft||assets.get(scene)==null||assets.get(scene)>startedAt) &&
