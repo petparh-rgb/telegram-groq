@@ -247,6 +247,24 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     });
   }
 
+  // Sofia calls DURING sex - Max hears everything
+  const duringSexCall = parseInt(digest(worldId, cityMs, "during-sex").slice(0, 4), 16) % 5 === 0;
+  if (duringSexCall && partner) {
+    const duringMsgs = [
+      `Макс... я сейчас с ${partner.name}... ах... он меня ебёт... слышишь?`,
+      `Подожди... ${partner.name}... жёстче... Макс, ты слышишь как хлюпает?`,
+      `Макс, я не могу говорить... он... ах... кончает...`,
+      `${partner.name}: Макс, твоя жена занята. Перезвони позже. *стоны*`,
+      `Слышишь шлепки? Это ${partner.name} по моей жопе... ах...`
+    ];
+    const duringMsg = pick(duringMsgs, digest(worldId, cityMs, "during-msg"));
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId,
+      key: "spouse:" + digest(worldId, cityMs, "during-sex-call"),
+      cityMs, text: duringMsg, ttl: 2 * H
+    });
+  }
+
   // Sofia calls drunk and tells everything
   const drunkChance = parseInt(digest(worldId, cityMs, "drunk").slice(0, 4), 16) % 4 === 0;
   if (drunkChance && partner) {
