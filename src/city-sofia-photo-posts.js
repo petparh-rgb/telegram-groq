@@ -70,6 +70,8 @@ const photos=Object.freeze({
     "sofia-hot-red":locationPhoto(true,"home","В спальне красное","На коленях в спальне.","sofia-hot-red",["home","homebedroom"],"v2-hot"),
     "sofia-hot-white":locationPhoto(true,"home","В спальне белое","На кровати. Горячая.","sofia-hot-white",["home","homebedroom"],"v2-hot"),
     "sofia-big-ass":locationPhoto(true,"home","Большая жопа","Как 1syuzi. Красные трусики.","sofia-big-ass",["home","homebedroom"],"v2-hot"),
+    "sofia-1syuzi-1":locationPhoto(true,"home","1syuzi 1","Фигура как у 1syuzi. Красные трусики.","sofia-1syuzi-1",["home","homebedroom"],"v2-hot"),
+    "sofia-1syuzi-2":locationPhoto(true,"home","1syuzi 2","Большая жопа. Нагнулась.","sofia-1syuzi-2",["home","homebedroom"],"v2-hot"),
     "sofia-shower":locationPhoto(true,"home","В душе","Мокрая.","sofia-shower",["home","shower"],"v2-shower"),
     "sofia-bath":locationPhoto(true,"home","В ванной","Пена.","sofia-bath",["home","bath"],"v2-bath"),
     "sofia-balcony":locationPhoto(true,"home","На балконе","Ночь. Город.","sofia-balcony",["home","balcony"],"v2-balcony"),
