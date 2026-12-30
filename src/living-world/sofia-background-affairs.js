@@ -24,7 +24,7 @@ const H = 3600000;
 const DAY = 24 * H;
 
 function digest(...bits) {
-  return createHash("sha256").update(JSON.stringify(bits)).digest("hex").slice(0, 16);
+  return createHash("sha256").update(JSON.stringify(bits)).digest("hex").slice(0, 24);
 }
 
 function pick(arr, seed) {
