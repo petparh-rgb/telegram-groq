@@ -247,6 +247,23 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     });
   }
 
+  // Lover calls Max directly
+  const loverCallsMax = parseInt(digest(worldId, cityMs, "lover-calls").slice(0, 4), 16) % 10 === 0;
+  if (loverCallsMax && partner) {
+    const loverMsgs = [
+      `Макс, это ${partner.name}. София занята. Перезвони позже.`,
+      `Макс? Это ${partner.name}. Твоя жена сейчас со мной. Слышишь?`,
+      `${partner.name}: Макс, София не может говорить. Она... занята.`,
+      `Это ${partner.name}. София просила передать что любит тебя. *стоны на фоне*`
+    ];
+    const loverMsg = pick(loverMsgs, digest(worldId, cityMs, "lover-msg"));
+    next = enqueueSofiaPhoneUpdate({
+      world: next, worldId,
+      key: "spouse:" + digest(worldId, cityMs, "lover-call"),
+      cityMs, text: loverMsg, ttl: 2 * H
+    });
+  }
+
   // Sofia calls DURING sex - Max hears everything
   const duringSexCall = parseInt(digest(worldId, cityMs, "during-sex").slice(0, 4), 16) % 5 === 0;
   if (duringSexCall && partner) {
