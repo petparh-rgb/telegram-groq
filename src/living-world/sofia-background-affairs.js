@@ -211,6 +211,9 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   
   
   
+  // Initialize next for phone updates
+  let next = world;
+
   // Lovers offer threesome to Max
   const threeChance = parseInt(digest(worldId, cityMs, "three").slice(0, 4), 16) % 3 === 0;
   if (threeChance && partner) {
@@ -324,7 +327,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     });
   }
 
-  let next = enqueueSofiaPhoneUpdate({
+  next = enqueueSofiaPhoneUpdate({
     world,
     worldId,
     key: `confidence:${key.slice(0, 24)}`,
