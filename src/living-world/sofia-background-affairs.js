@@ -247,6 +247,29 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     });
   }
 
+  // Lover calls Max directly (as themselves)
+  const loverDirectCall = parseInt(digest(worldId, cityMs, "lover-direct").slice(0, 4), 16) % 5 === 0;
+  if (loverDirectCall && partner && partner.id) {
+    const directMsgs = [
+      `Макс, это ${partner.name}. Только что выебал твою Софию. Она кончила.`,
+      `${partner.name}: Макс, твоя жена — шлюха. Только что ебал её.`,
+      `Это ${partner.name}. София просила передать что любит тебя. *смеётся*`,
+      `Макс? ${partner.name}. Твоя София сейчас отдыхает. После меня.`
+    ];
+    const directMsg = pick(directMsgs, digest(worldId, cityMs, "direct-msg"));
+    // Store as lover call (not Sofia)
+    next = {
+      ...next,
+      city_lover_calls: {
+        ...(next.city_lover_calls || { worldId, calls: [] }),
+        calls: [
+          ...(next.city_lover_calls?.calls || []),
+          { partnerId: partner.id, partnerName: partner.name, text: directMsg, at: cityMs }
+        ].slice(-10)
+      }
+    };
+  }
+
   // Lover calls Max directly
   const loverCallsMax = parseInt(digest(worldId, cityMs, "lover-calls").slice(0, 4), 16) % 3 === 0;
   if (loverCallsMax && partner) {
