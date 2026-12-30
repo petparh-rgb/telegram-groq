@@ -147,3 +147,15 @@ const extras=Object.freeze({
 });
 export const extraSofiaSocialCopy=key=>typeof key==="string"&&Object.hasOwn(extras,key)?extras[key]:null;
 export const extraSofiaSocialKeys=Object.freeze(Object.keys(extras));
+
+
+// Auto-comments from lovers on Sofia's hot posts
+export const loverComments = [
+  "Артём: Красотка 🔥",
+  "Влад: Когда продолжение?",
+  "Дмитрий: Офигенно выглядишь",
+  "Мария: Секси 💋",
+  "Дарья: Хочу так же",
+  "Виктория: Бомба 💣",
+  "Роман: После тренировки? 😏",
+];
