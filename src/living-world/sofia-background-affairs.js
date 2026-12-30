@@ -248,7 +248,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Lover calls Max directly
-  const loverCallsMax = parseInt(digest(worldId, cityMs, "lover-calls").slice(0, 4), 16) % 10 === 0;
+  const loverCallsMax = parseInt(digest(worldId, cityMs, "lover-calls").slice(0, 4), 16) % 3 === 0;
   if (loverCallsMax && partner) {
     const loverMsgs = [
       `Макс, это ${partner.name}. София занята. Перезвони позже.`,
