@@ -42,7 +42,11 @@ function isStaff(person) {
 }
 
 export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }) {
-  if (!world || !worldId || !Number.isSafeInteger(cityMs) || world?.city_clock?.paused === true) return world;
+  console.log("SOFIA AFFAIRS CHECK", { worldId, cityMs, paused: world?.city_clock?.paused });
+  if (!world || !worldId || !Number.isSafeInteger(cityMs) || world?.city_clock?.paused === true) {
+    console.log("SOFIA AFFAIRS SKIP", { reason: !world ? "no world" : !worldId ? "no worldId" : !Number.isSafeInteger(cityMs) ? "bad cityMs" : "paused" });
+    return world;
+  }
   
   const field = "city_sofia_background_affairs";
   const data = world[field] || { worldId, lastAt: 0, regular: [], affairs: [] };
