@@ -52,8 +52,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const data = world[field] || { worldId, lastAt: 0, regular: [], affairs: [] };
   if (data.worldId !== worldId) return world;
   
-  // Fixed regular lovers: Роман (тренер), Артём, Дмитрий, Влад, Мария, Дарья
-  let regular = data.regular || [];
+    let regular = data.regular || [];
   if (!regular.length) {
     const names = ["Роман", "Артём", "Дмитрий", "Влад", "Мария", "Дарья", "Виктория"];
     const found = (roster || []).filter(p => {
@@ -70,16 +69,13 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const gap = (0.02 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.02) * DAY;
   if (cityMs - data.lastAt < gap) return { ...world, [field]: { ...data, regular } };
   
-  // Cooldown: don't repeat the same partner within 12 hours
-  const recentPartners = new Set((data.affairs || []).filter(a => cityMs - a.at < 2 * H).map(a => a.partnerId));
+    const recentPartners = new Set((data.affairs || []).filter(a => cityMs - a.at < 2 * H).map(a => a.partnerId));
   
-  // 75% regular lover (trainer more often), 25% random other guy
-  const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 8;
+    const useRegular = parseInt(digest(worldId, cityMs, "type").slice(0, 4), 16) % 10 < 8;
   let partner;
   if (useRegular && regular.length) {
     const trainer = regular.find(r => r.role === "trainer");
-    // Trainer gets picked more often
-    const pool = trainer && parseInt(digest(worldId, cityMs, "trainer").slice(0, 4), 16) % 5 === 0
+        const pool = trainer && parseInt(digest(worldId, cityMs, "trainer").slice(0, 4), 16) % 5 === 0
       ? [trainer, ...regular]
       : regular;
     const available = pool.filter(p => !recentPartners.has(p.id));
