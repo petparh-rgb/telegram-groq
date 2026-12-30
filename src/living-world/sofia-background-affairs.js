@@ -244,7 +244,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Lover calls Max directly (as themselves)
-  const loverDirectCall = parseInt(digest(worldId, cityMs, "lover-direct").slice(0, 4), 16) % 5 === 0;
+  const loverDirectCall = parseInt(digest(worldId, cityMs, "lover-direct").slice(0, 4), 16) % 10 === 0;
   if (loverDirectCall && partner && partner.id) {
     const directMsgs = [
       `Макс, это ${partner.name}. Только что выебал твою Софию. Она кончила.`,
@@ -267,7 +267,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Lover calls Max directly
-  const loverCallsMax = parseInt(digest(worldId, cityMs, "lover-calls").slice(0, 4), 16) % 3 === 0;
+  const loverCallsMax = parseInt(digest(worldId, cityMs, "lover-calls").slice(0, 4), 16) % 8 === 0;
   if (loverCallsMax && partner) {
     const loverMsgs = [
       `Макс, это ${partner.name}. София занята. Перезвони позже.`,
@@ -284,7 +284,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }
 
   // Sofia calls DURING sex - Max hears everything
-  const duringSexCall = parseInt(digest(worldId, cityMs, "during-sex").slice(0, 4), 16) % 5 === 0;
+  const duringSexCall = parseInt(digest(worldId, cityMs, "during-sex").slice(0, 4), 16) % 10 === 0;
   if (duringSexCall && partner) {
     const duringMsgs = [
       `Макс... я сейчас с ${partner.name}... ах... он меня ебёт... слышишь?`,
@@ -409,7 +409,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   }].slice(-16);
   
   // Sofia calls Max to tell about sex (~60%)
-  const sofiaCallsMax = true; // Always call
+  const sofiaCallsMax = parseInt(digest(worldId, cityMs, "sofia-call").slice(0, 4), 16) % 4 === 0;
   if (sofiaCallsMax) {
     next = enqueueSofiaPhoneUpdate({
       world: next,
