@@ -82,6 +82,7 @@ const photos=Object.freeze({
     "sofia-desc-2":locationPhoto(true,"home","Описание 2","Белая рубашка. На кровати.","sofia-desc-2",["home","homebedroom"],"v2-desc"),
     "sofia-desc-3":locationPhoto(true,"home","Описание 3","Чёрное платье. Стою.","sofia-desc-3",["home","homebedroom"],"v2-desc"),
     "sofia-desc-4":locationPhoto(true,"home","Описание 4","Розовый топ. Сижу.","sofia-desc-4",["home","homebedroom"],"v2-desc"),
+    "sofia-shower-cream":locationPhoto(true,"home","Душ с кремом","В душе. Белый крем на лице.","sofia-shower-cream",["home","shower"],"v2-cream"),
     "sofia-shower":locationPhoto(true,"home","В душе","Мокрая.","sofia-shower",["home","shower"],"v2-shower"),
     "sofia-bath":locationPhoto(true,"home","В ванной","Пена.","sofia-bath",["home","bath"],"v2-bath"),
     "sofia-balcony":locationPhoto(true,"home","На балконе","Ночь. Город.","sofia-balcony",["home","balcony"],"v2-balcony"),
