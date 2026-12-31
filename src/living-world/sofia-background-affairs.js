@@ -72,7 +72,7 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
     })).slice(0, 4);
   }
   
-  const gap = (0.02 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.02) * DAY;
+  const gap = (0.02 + (parseInt(digest(worldId, data.lastAt).slice(0, 4), 16) % 2) * 0.02) * DAY / frequencyMultiplier;
   if (cityMs - data.lastAt < gap) return { ...world, [field]: { ...data, regular } };
   
     const recentPartners = new Set((data.affairs || []).filter(a => cityMs - a.at < 2 * H).map(a => a.partnerId));
