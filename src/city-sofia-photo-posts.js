@@ -350,6 +350,11 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
    );
    let pick=null,arrival=null;
    const interest=mature?null:readSofiaPhotoInterest({world,worldId,cityMs,photos:readSofiaPublicPhotoTopics(world,worldId,cityMs)})[0];
+   // Allow new photos without arrival requirement
+   const newPhotos = edition.filter(scene => scene.startsWith("sofia-hot-") || scene.startsWith("sofia-faceswap") || scene.startsWith("sofia-1syuzi"));
+   if (newPhotos.length && !pick) {
+     pick = newPhotos[0];
+   }
    const candidates=arrivals.filter(row=>!usedArrivals.has(row.id)&&(!last||row.cityMs>last.at)).flatMap(row=>
      edition.filter(scene=>photos[scene].locations?.includes(row.locationId)&&
       (scene!=="sofia-location-restaurant"||Math.floor(row.cityMs/H)%24>=16)).map(scene=>({scene,row})));
