@@ -103,6 +103,8 @@ const photos=Object.freeze({
     "sofia-vip-kneel2":locationPhoto(true,"home","VIP на коленях 2","В VIP комнате. Сосу.","sofia-vip-kneel2",["home","stripclubvip"],"v2-vip"),
     "sofia-bed-sensual":locationPhoto(true,"home","На кровати","Лежу. Глаза закрыты. Чувственная.","sofia-bed-sensual",["home","homebedroom"],"v2-bed"),
     "sofia-bed-lace":locationPhoto(true,"home","На кровати кружево","Чёрное кружево. Глаза закрыты.","sofia-bed-lace",["home","homebedroom"],"v2-bed"),
+    "sofia-kneel-suggest1":locationPhoto(true,"home","На коленях намёк 1","На коленях. Смотрю вверх.","sofia-kneel-suggest1",["home","homebedroom"],"v2-suggest"),
+    "sofia-kneel-suggest2":locationPhoto(true,"home","На коленях намёк 2","На коленях. Голова наклонена.","sofia-kneel-suggest2",["home","homebedroom"],"v2-suggest"),
     "sofia-shower":locationPhoto(true,"home","В душе","Мокрая.","sofia-shower",["home","shower"],"v2-shower"),
     "sofia-bath":locationPhoto(true,"home","В ванной","Пена.","sofia-bath",["home","bath"],"v2-bath"),
     "sofia-balcony":locationPhoto(true,"home","На балконе","Ночь. Город.","sofia-balcony",["home","balcony"],"v2-balcony"),
