@@ -24,7 +24,7 @@ import {directCompletedCoastReply,extractCompletedCoastReceipt} from "./living-w
 import { phoneCallbackId, phoneCallbackMarker as callbackMarker, phoneCallbackReason, phoneCallbackReceiptStatuses, returnedMissedCallIds } from "./phone-callback-receipt.js";
 import {resolveStoryRecallQuery} from "./prior-story-recall.js";
 import {currentPlaceInstruction,groundCurrentPlace,mentionsOwnPlace} from "./city-dialogue-location.js";
-import {readSofiaPhoneUpdate} from "./living-world/sofia-phone-updates.js";
+import {readSofiaPhoneUpdate,isInvalidSofiaPhoneUpdateContext,hasNarratedPhoneHeading} from "./living-world/sofia-phone-updates.js";
 import {readSofiaInterviewCall} from "./living-world/sofia-interview-reaction.js";
 import {interviewOpening,replyToInterviewCall,readInterviewCall} from "./living-world/max-interview-phone.js";
 import {cityTimeAt,readCityClock} from "./city-clock.js";
@@ -284,7 +284,7 @@ export function containsForbiddenFamilyRole(text) {
 const PHONE_FORMAT_PATTERN = /(?:^|\n)\s*(?:София|Макс|Пользователь)\s*:\s*|(?:^|\n)\s*[—–-]\s*(?:Макс|Пользователь)(?:\s|[,.:!?—–-]|$)|(?:ответил|сказал|подтвердил|согласился|добавил)\s+Макс(?:\s|[,.:!?—–-]|$)|(?:в его голосе|в её голосе|в его тоне|в её тоне|я ответила|я признала|я сказала|ответила я|признала я|сказала я)/iu;
 
 export function containsForbiddenPhoneFormat(text) {
-  return PHONE_FORMAT_PATTERN.test(String(text || ""));
+  return PHONE_FORMAT_PATTERN.test(String(text || "")) || hasNarratedPhoneHeading(text);
 }
 
 export function getPhonePlayerAgencyViolationRules(answer, transcript = [], characters = []) {
@@ -552,6 +552,8 @@ export function createPhoneSystem({
     const encounter = rawContext.match(encounterMarkerPattern);
     const storedCallContext = rawContext.replace(phoneCityDayPattern, "").replace(encounterMarkerPattern, "").replace(recoverableOpening, "").replace(selectedEncounterMarker, "").trim();
     const handoffMarker = storedCallContext.match(/(?:^|\n)\[phone_story_handoff:([^\]]+)\]\s*$/u);
+    const cleanCallContext=handoffMarker?storedCallContext.replace(handoffMarker[0],"").trim():storedCallContext;
+    const invalidOpening=isInvalidSofiaPhoneUpdateContext(cleanCallContext,String(character.id));
 
     return {
       id: row.id,
@@ -564,9 +566,8 @@ export function createPhoneSystem({
       encounterId: encounter?.[1] || null,
       selectedEncounter: rawContext.includes(selectedEncounterMarker),
       recoverableOpening: rawContext.includes(recoverableOpening),
-      callContext: handoffMarker
-        ? storedCallContext.replace(handoffMarker[0], "").trim()
-        : storedCallContext,
+      invalidOpening,
+      callContext: invalidOpening ? "" : cleanCallContext,
       storyHandoffStoryId: handoffMarker?.[1] || null,
       controlsMessageId: row.controls_message_id ? Number(row.controls_message_id) : null,
       characterMemoryContext,
@@ -731,6 +732,10 @@ const characters = uniqueCharacters;
   }
 
   async function getCallGreeting(call, chatId) {
+    if(call.invalidOpening||isInvalidSofiaPhoneUpdateContext(call.callContext,String(call.character?.id))){
+      call.callContext="";
+      return "Привет, Макс. Удобно сейчас говорить?";
+    }
     const sofiaInterview=readSofiaInterviewCall(call.callContext,call.character?.id);
     if(sofiaInterview)return sofiaInterview.opening;
     const update=readSofiaPhoneUpdate(call.callContext,String(call.character?.id));
@@ -841,7 +846,9 @@ const characters = uniqueCharacters;
 
     if(typeof beforeCallActivation==="function")await beforeCallActivation(ctx.chat.id);
     const cityDay = await sofiaCallCityDay(character, ctx.chat.id);
-    const callbackContext=previousReason===null?"":callbackMarker+previousReason;
+    const rawCallbackContext=previousReason===null?"":callbackMarker+previousReason;
+    const invalidOpening=isInvalidSofiaPhoneUpdateContext(rawCallbackContext,String(character.id));
+    const callbackContext=invalidOpening?"":rawCallbackContext;
     const rows = await db("calls", {}, "POST", {
       ...(receiptId ? {id:receiptId} : {}),
       story_id: story?.id || null,
@@ -862,6 +869,7 @@ const characters = uniqueCharacters;
       callType: "outgoing",
       cityDay,
       callContext:callbackContext,
+      invalidOpening,
       encounterId,
       selectedEncounter: Boolean(encounterId),
       recoverableOpening: true,
@@ -915,6 +923,7 @@ const characters = uniqueCharacters;
     }
 
     if (!isAdult(resolvedCharacter) || !(await storyIsCurrent())) return false;
+    if(isInvalidSofiaPhoneUpdateContext(callContext,String(resolvedCharacter.id)))return false;
     if (activeCalls.has(chatId) || ringingCalls.has(chatId)) return false;
 
     const existingActive = await restoreCall(chatId, "active");

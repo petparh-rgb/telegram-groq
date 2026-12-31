@@ -8,7 +8,9 @@ const H=3600000,MAX=24;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const source=/^(?:career:[a-z0-9_-]{1,60}|municipal:bank-concern|spouse:[a-f0-9]{24}|confidence:[a-f0-9]{24}|sofia-calls:[a-f0-9]{24}|interview:[a-f0-9]{32})$/u;
 const time=n=>Number.isSafeInteger(n)&&n>=0;
-const message=s=>typeof s==="string"&&s.length>0&&s.length<=360&&!/[\x00-\x1f\x7f]/u.test(s);
+// Queued updates are spoken as the caller, not as a script about another caller.
+export const hasNarratedPhoneHeading=text=>/(?:^|\n)\s*(?:[>*_#-]\s*)*[\p{L}\p{M}][\p{L}\p{M}-]{1,39}(?:\s+[\p{L}\p{M}][\p{L}\p{M}-]{1,39})?\s+(?:звонит|позвонил(?:а)?|говорит|сказал(?:а)?)\s+(?:максу|тебе|по телефону)\s*(?:[:：«"“—–-]|$)/iu.test(String(text??""));
+const message=s=>typeof s==="string"&&s.length>0&&s.length<=360&&!/[\x00-\x1f\x7f]/u.test(s)&&!hasNarratedPhoneHeading(s);
 function list(world,worldId){
  const l=world?.[sofiaPhoneUpdateField];
  return l?.worldId===worldId&&Array.isArray(l.items)?l.items:[];
@@ -37,6 +39,11 @@ export function readSofiaPhoneUpdate(context,actorId){
  if(actorId!==citySofiaId)return null;
  const x=String(context??"").match(/^(?:\[phone_callback\]\s*)?\[sofia_city_update:([a-f0-9-]{36})\]\n([^\r\n]+)$/u);
  return x&&uuid.test(x[1])&&message(x[2])?{id:x[1],opening:x[2]}:null;
+}
+// Handle persisted legacy payloads without forwarding the invalid opening
+// into an LLM prompt or rewriting earlier call history.
+export function isInvalidSofiaPhoneUpdateContext(context,actorId){
+ return /^(?:\[phone_callback\]\s*)?\[sofia_city_update:/u.test(String(context??""))&&!readSofiaPhoneUpdate(context,actorId);
 }
 export function sofiaHomeUpdateEventKey(worldId,id){
  return uuid.test(String(id??""))?createHash("sha256").update(worldId+":home-update:"+id).digest("hex"):null;

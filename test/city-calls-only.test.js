@@ -44,3 +44,19 @@ test("Sofia's career news queues a phone call rather than a chat when the City i
  assert.ok(selectSofiaPhoneUpdates({...base,world:done})[0]?.context.includes("«Линия»"));
  assert.deepEqual(done.city_sofia_career_memory.shared,[]);
 });
+
+test("foreign caller narration cannot enter or leave Sofia's queued call updates",()=>{
+ const wrong="Артём звонит Максу: «Привет, как дела?»";
+ const empty={};
+ assert.strictEqual(enqueueSofiaPhoneUpdate({...base,world:empty,key:"municipal:bank-concern",text:wrong}),empty);
+ const world=entry(),queued=selectSofiaPhoneUpdates({...base,world});
+ const invalid=structuredClone(world);
+ invalid.city_sofia_phone_updates.items[0].text=wrong;
+ assert.deepEqual(selectSofiaPhoneUpdates({...base,world:invalid}),[]);
+ const context=queued[0].context.replace(text,wrong);
+ assert.equal(readSofiaPhoneUpdate(context,citySofiaId),null);
+ assert.equal(readSofiaPhoneUpdate("[phone_callback]"+context,citySofiaId),null);
+ assert.equal(readSofiaPhoneUpdate(queued[0].context,citySofiaId).opening,text);
+ const normal="Артём звонил мне вчера, я расскажу тебе о работе.";
+ assert.ok(enqueueSofiaPhoneUpdate({...base,world:empty,key:"municipal:bank-concern",text:normal}).city_sofia_phone_updates);
+});

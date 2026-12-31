@@ -1786,3 +1786,19 @@ test("Sofia's accepted incoming call counts on the City day it was answered", as
   assert.equal(await h.phone.runMiniAction(h.ctx,"start",sofiaRepeatFixture.id),true);
   assert.equal(firstPhoneTurn(h),"Да, Макс?");
 });
+
+test("a persisted Sofia incoming call with another caller heading gets a neutral greeting, never the foreign script",async()=>{
+ const character={id:"a68131a1-65b5-4fcc-a948-6ac7bc136c70",name:"София",age:28};
+ const id="13dd745e-cc76-44e1-b575-276e66e68c1f";
+ const context="[sofia_city_update:"+id+"]\nАртём звонит Максу: «Привет, как дела?»";
+ const {phone,tables,ctx,requests}=makeHarness({characters:[character],story:null,providerFails:true,calls:[{
+  id,chat_id:123,caller_id:character.id,receiver_id:null,call_type:"incoming",status:"ringing",started_at:new Date().toISOString(),context
+ }]});
+ assert.equal(containsForbiddenPhoneFormat("Артём звонит Максу: Привет"),true);
+ assert.equal(await phone.runMiniAction(ctx,"accept",id),true);
+ assert.equal(tables.call_messages.length,1);
+ assert.equal(tables.call_messages[0].character_id,character.id);
+ assert.equal(tables.call_messages[0].content,"Привет, Макс. Удобно сейчас говорить?");
+ assert.doesNotMatch(tables.calls[0].context,/Артём звонит/);
+ assert.equal(requests.length,0);
+});
