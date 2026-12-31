@@ -42,12 +42,16 @@ function isStaff(person) {
 }
 
 export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }) {
-  // Lazy generation: skip if user inactive > 2 hours, but always process Sofia affairs
+  // Priority-based generation: all power to active section
   const lastActivity = world?.last_user_activity || 0;
   const inactiveMs = Date.now() - lastActivity;
   const isActive = inactiveMs < 2 * 60 * 60 * 1000; // 2 hours
-  // Sofia always moves and fucks, but reduce frequency if inactive
-  const frequencyMultiplier = isActive ? 1 : 0.3;
+  const activeSection = world?.active_section || "none"; // "story", "call", "social", "none"
+  // If user is in story or call, reduce background to minimum
+  let frequencyMultiplier = isActive ? 1 : 0.3;
+  if (activeSection === "story" || activeSection === "call") {
+    frequencyMultiplier = 0.1; // 10% when user is actively engaged
+  }
   console.log("SOFIA AFFAIRS CHECK", { worldId, cityMs, paused: world?.city_clock?.paused });
   if (!world || !worldId || !Number.isSafeInteger(cityMs) || world?.city_clock?.paused === true) {
     console.log("SOFIA AFFAIRS SKIP", { reason: !world ? "no world" : !worldId ? "no worldId" : !Number.isSafeInteger(cityMs) ? "bad cityMs" : "paused" });
