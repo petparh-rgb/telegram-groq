@@ -6,6 +6,7 @@ import {citySofiaId} from "../city-sofia-wardrobe.js";
 import {readSofiaCareer} from "./sofia-career.js";
 import {projectWorldLocation} from "../city-world-location.js";
 import {appendCityText} from "../city-text-inbox.js";
+import {readEconomyAccounts} from "./city-economy.js";
 
 export const businessStaffField="city_business_staff";
 const H=3600000,DAY=24*H,memberLimit=24;
@@ -330,9 +331,28 @@ export function readPublicBusinessOwnership({world,worldId,roster=[],cityMs}){
   return owner?[{id:b.id,name:b.name,owner,since:a?.since??null}]:[];
  });
 }
+// Player-authorized common knowledge in this fictional world. Never include
+// other residents' balances, individual receipts, or private interactions.
+export function readPublicMaxWealth({world,worldId,realMs=Date.now()}={}){
+ const playerId=world?.living_world_finance_player_id;
+ if(!key(worldId)||!key(playerId)||!time(realMs))return null;
+ const wallet=readEconomyAccounts(world.living_world_city_economy,worldId,realMs)?.find(a=>a.actorId===playerId);
+ if(!wallet)return null;
+ return {balance:wallet.balance,label:wallet.balance>=1_000_000_000_000?"триллионер":wallet.balance>=1_000_000_000?"миллиардер":wallet.balance>=1_000_000?"миллионер":null};
+}
+const formatCreditAmount=amount=>new Intl.NumberFormat("ru-RU").format(amount).replace(/\u00a0|\u202f/gu," ");
+const maxWealthSentence=wealth=>(
+ (wealth.label?"Макс — "+wealth.label+". ":"")+"Текущий подтверждённый баланс Макса: "+formatCreditAmount(wealth.balance)+" игровых кредитов. Это баланс, не оценка всех активов."
+);
+export function formatPublicMaxWealth(scope){
+ const wealth=readPublicMaxWealth(scope);
+ return wealth?maxWealthSentence(wealth)+" Это общий факт для жителей Новоленда; используй только по смыслу беседы. Не выдумывай чужие операции и не связывай богатство с чувствами или согласием.":"";
+}
 export function formatPublicBusinessOwnership(scope){
  const rows=readPublicBusinessOwnership(scope),bank=readSofiaBankAppointment(scope);
  const lines=rows.map(b=>b.name+" — "+b.owner+".");
+ const wealth=formatPublicMaxWealth(scope);
+ if(wealth)lines.push(wealth);
  if(bank)lines.push("София — действующая управляющая городским банком. Это публичное назначение, а не передача собственности и не подтверждение её местоположения.");
  return lines.length?"ПУБЛИЧНЫЕ СВЕДЕНИЯ О БИЗНЕСЕ (собственник и управляющий не одно и то же):\n"+lines.join("\n"):"";
 }
@@ -348,13 +368,23 @@ const isBankManagementQuestion=q=>{
   .replace(/[?!. ]+$/u,"");
  return /^(?:кто (?:(?:теперь|сейчас) )?(?:(?:управляет|руководит) (?:городским )?банком|(?:управляющий|управляющая) (?:городским )?банком)|кто у (?:городского )?банка (?:сейчас )?управляющий|ты (?:(?:теперь|сейчас|все еще|по-прежнему|правда) )?(?:(?:управляешь|руководишь) (?:городским )?банком|управляющая (?:городским )?банком)|(?:управляющая (?:городским )?банком|(?:городским )?банком (?:управляешь|руководишь)) —?\s*ты|(?:софия|она) (?:(?:теперь|сейчас) )?(?:управляет (?:городским )?банком|управляющая (?:городским )?банком))$/u.test(direct);
 };
+const isMaxWealthQuestion=q=>{
+ const direct=q.trim().replace(/ё/g,"е").replace(/\s+/gu," ").replace(/[?!. ]+$/u,"");
+ if(/(?:^|\s)если\s/u.test(direct))return false;
+ return /^(?:(?:ты (?:знаешь|помнишь)[, ]+|а |скажи[, ]+)?(?:что )?(?:макс|я) (?:очень |действительно |правда |реально )?(?:богат(?:ый)?|миллионер|миллиардер|триллионер)|(?:(?:ты (?:знаешь|помнишь)[, ]+|а |скажи[, ]+)?сколько (?:сейчас )?(?:у (?:макса|меня) (?:денег|кредитов)|(?:денег|кредитов) у (?:макса|меня)))|(?:какой (?:у (?:макса|меня) баланс|баланс у (?:макса|меня))))$/u.test(direct);
+};
 export function isPublicBusinessQuestion(text){
  const q=String(text??"").toLowerCase();
- return (/владел|владеет|принадлежит|в собственности|хозяин|хозяйк/u.test(q)||isBankManagementQuestion(q))&&!/(?:^|\s)если\s/u.test(q);
+ return (/владел|владеет|принадлежит|в собственности|хозяин|хозяйк/u.test(q)||isBankManagementQuestion(q)||isMaxWealthQuestion(q))&&!/(?:^|\s)если\s/u.test(q);
 }
 export function replyFromPublicBusinessOwnership(scope){
  if(!isPublicBusinessQuestion(scope.question))return null;
  const q=String(scope.question).toLowerCase();
+ if(isMaxWealthQuestion(q)){
+  const wealth=readPublicMaxWealth(scope);
+  if(!wealth)return null;
+  return (wealth.label?"Ты "+wealth.label+", Макс. ":"Макс, ")+(wealth.label?"На":"на")+" твоём счёте "+formatCreditAmount(wealth.balance)+" кредитов.";
+ }
  if(isBankManagementQuestion(q)){
   const job=readSofiaBankAppointment(scope);
   if(!job)return null;

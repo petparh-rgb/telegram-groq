@@ -1785,7 +1785,7 @@ const phone = createPhoneSystem({
     if(state?.world_state&&(isEmployerQuestion(query)||isPublicBusinessQuestion(query))){
       const world=state.world_state,roster=await loadScheduledCityResidents(String(worldId),{operatorRead:true,careerWorld:world});
       const scope={world,worldId:String(worldId),roster,actorId:String(character.id),
-        cityMs:cityTimeAt(readCityClock(world.city_clock),Date.now()).getTime(),question:query};
+        cityMs:cityTimeAt(readCityClock(world.city_clock),Date.now()).getTime(),realMs:Date.now(),question:query};
       const employer=replyFromEmployerMemory(scope)??replyFromPublicBusinessOwnership(scope);
       if(employer)return employer;
     }

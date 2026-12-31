@@ -5,6 +5,7 @@ import {advanceFamilyRequests} from "./family-requests.js";
 import {advanceFamilyBank} from "./family-bank.js";
 import {advanceFinancialMemory} from "./financial-psychology.js";
 import {buildFinancialRelationshipContexts} from "./financial-relationship-context.js";
+import {formatPublicMaxWealth} from "./city-business-staff.js";
 
 const keys = [
   "living_world_finance_player_id","living_world_phone_revision","living_world_city_economy",
@@ -20,7 +21,8 @@ export function economyPlanningContext({world,worldId,characters,cityMs,realMs,o
   const own=readEconomyHints({previous:world.living_world_city_economy,characters:finance.characters.filter(c=>String(c.id)!==finance.playerId),worldId,realMs,occupiedIds});
   const personal=buildFinancialRelationshipContexts({world,worldId,characters:finance.characters,cityMs,realMs,occupiedIds});
   return [
-    "ЭКОНОМИКА ГОРОДА: только вымышленные деньги. Если житель действительно выполнил работу в своё рабочее время, можешь предложить доход. Если он хочет что-то купить, опиши лишь намерение, а не свершившуюся покупку. Для фактического списания нужны подтверждённое место, остаток и каталог. Макс не исполнитель, не планируй его траты и не раскрывай чужие кошельки.",
+    "ЭКОНОМИКА ГОРОДА: только вымышленные деньги. Если житель действительно выполнил работу в своё рабочее время, можешь предложить доход. Если он хочет что-то купить, опиши лишь намерение, а не свершившуюся покупку. Для фактического списания нужны подтверждённое место, остаток и каталог. Макс не исполнитель, не планируй его траты и не раскрывай частные кошельки других жителей; подтверждённое публичное состояние Макса — исключение.",
+    formatPublicMaxWealth({world,worldId,realMs}),
     "Необязательно: city_economy_transactions (до 4) = [{actor_id,kind (income или purchase),category (work для income либо точный SKU),location_id для purchase,event_description (дословное отдельное событие из events, participant_ids и known_by содержат только исполнителя)}]. При естественном желании София может отправить family_purchase_requests (до 1) = [{actor_id,store_id (точный ID магазина),lines:[{sku,quantity (1–5)}],event_description (дословное индивидуальное событие из events, известно только Софии)}]. Это просьба, не оплата или согласие Макса. По желанию добавь эти массивы в тот же JSON, иначе опусти.",
     "Цены и места (по игровому каталогу): "+JSON.stringify(Object.entries(own.prices).filter(([id])=>!["delivery","car_service","property_service"].includes(id)&&!id.startsWith("asset_")).slice(0,36).map(([id,price])=>[id,price,own.venues?.[id]?.slice(0,4)])),
     "Доступные покупки: объект «ID → доступные SKU». Данные только для владельца; не упоминай чужие покупки или суммы: "+JSON.stringify(Object.fromEntries(own.wallets.slice(0,12).map(row=>[row.actor_id,row.affordable.slice(0,35)]))),

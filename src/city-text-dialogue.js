@@ -53,7 +53,7 @@ export function cityTextDialogueInput({world,worldId,roster,realMs,cityMs,payloa
  const sofia=resident.id===citySofiaId;
  const careerMemory=formatSofiaCareerMemory({world,worldId,actorId:resident.id,cityMs});
  const relationshipTrial=formatOwnSofiaRelationshipTrial({world,worldId,actorId:resident.id,realMs});
- const employerScope={world,worldId,roster,actorId:resident.id,cityMs,question:payload.message};
+ const employerScope={world,worldId,roster,actorId:resident.id,cityMs,realMs,question:payload.message};
  const employerMemory=formatOwnEmployerMemory(employerScope);
  const publicBusinesses=formatPublicBusinessOwnership(employerScope);
  const municipalNews=formatMunicipalBankContext(employerScope);

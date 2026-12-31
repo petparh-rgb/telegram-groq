@@ -2136,7 +2136,7 @@ export function createWorldLifeSystem({
       const bankScope={world:cached.state,worldId:key,actorId,cityMs:replyCityMs};
       const civicBankContext=formatMunicipalBankContext(bankScope);
       const wifeConcern=formatBankCaseSofiaContext(bankScope)||[formatSofiaMunicipalConcern(bankScope),formatSofiaSpouseReactionMemory(bankScope)].filter(Boolean).join("\n");
-      const publicBusinessMemory=formatPublicBusinessOwnership({world:cached.state,worldId:key,roster:neighborhoodRoster,cityMs:replyCityMs});
+      const publicBusinessMemory=formatPublicBusinessOwnership({world:cached.state,worldId:key,roster:neighborhoodRoster,cityMs:replyCityMs,realMs:nowMs});
       const sofiaCareerMemory=formatSofiaCareerMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const sofiaInterviewMemory=formatSofiaInterviewMemory({world:cached.state,worldId:key,actorId,cityMs:replyCityMs});
       const venueIncidentContext=formatCityVenueIncidentContext({
@@ -2145,6 +2145,7 @@ export function createWorldLifeSystem({
       if (!characterState && !knownEvents.length && !privateMessageContext.length && !publicActivity.length && !routineContext && !financialContext && !vacationContext && !friendsContext && !appointmentMemory && !birthdayContext && !personalPlanContext && !venueIncidentContext && !projectFundingContext && !cityTextContext && !sofiaSocialContext && !sofiaFlirtContext && !sofiaInterviewMemory && !sofiaCareerMemory && !employerMemory && !publicBusinessMemory && !civicBankContext && !wifeConcern && !privateRelationshipTrial) return "";
       return [
         "ТВОЯ ЖИЗНЬ ЗА КАДРОМ (события происходили независимо от Макса):",
+        publicBusinessMemory,
         privateRelationshipTrial,
         financialContext,
         friendsContext,
@@ -2186,7 +2187,6 @@ export function createWorldLifeSystem({
         formatSofiaEncounterLessons(cached.state.sofia_private_encounters, characterId),
         sofiaCareerMemory,
         civicBankContext,
-        publicBusinessMemory,
         employerMemory,
         wifeConcern,
         vacationContext,
