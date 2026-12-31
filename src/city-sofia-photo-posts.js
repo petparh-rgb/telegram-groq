@@ -91,6 +91,8 @@ const photos=Object.freeze({
     "sofia-yacht-green2":locationPhoto(true,"home","Яхта зелёное 2","На яхте. Смотрю на воду.","sofia-yacht-green2",["home","yacht"],"v2-yacht"),
     "sofia-plaid1":locationPhoto(true,"home","Клетка 1","Клетчатая рубашка. Белые шорты.","sofia-plaid1",["home"],"v2-plaid"),
     "sofia-plaid2":locationPhoto(true,"home","Клетка 2","Оверсайз рубашка.","sofia-plaid2",["home"],"v2-plaid"),
+    "sofia-faceswap-yacht":locationPhoto(true,"home","Яхта faceswap","На яхте. Зелёное бикини. Лицо Софии.","sofia-faceswap-yacht",["home","yacht"],"v2-faceswap"),
+    "sofia-faceswap-plaid":locationPhoto(true,"home","Клетка faceswap","Клетчатая рубашка. Лицо Софии.","sofia-faceswap-plaid",["home"],"v2-faceswap"),
     "sofia-shower":locationPhoto(true,"home","В душе","Мокрая.","sofia-shower",["home","shower"],"v2-shower"),
     "sofia-bath":locationPhoto(true,"home","В ванной","Пена.","sofia-bath",["home","bath"],"v2-bath"),
     "sofia-balcony":locationPhoto(true,"home","На балконе","Ночь. Город.","sofia-balcony",["home","balcony"],"v2-balcony"),
