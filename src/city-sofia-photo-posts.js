@@ -354,7 +354,7 @@ export function advanceSofiaPhotoPosts({world,worldId,roster,assets,realMs,cityM
    let pick=null,arrival=null;
    const interest=mature?null:readSofiaPhotoInterest({world,worldId,cityMs,photos:readSofiaPublicPhotoTopics(world,worldId,cityMs)})[0];
    // Allow new photos without arrival requirement
-   const newPhotos = edition.filter(scene => scene.startsWith("sofia-hot-") || scene.startsWith("sofia-faceswap") || scene.startsWith("sofia-1syuzi"));
+   const newPhotos = edition.filter(scene => scene.startsWith("sofia-hot-") || scene.startsWith("sofia-faceswap") || scene.startsWith("sofia-1syuzi") || scene.startsWith("sofia-art-") || scene.startsWith("sofia-yacht") || scene.startsWith("sofia-plaid"));
    if (newPhotos.length && !pick) {
      pick = newPhotos[0];
    }
