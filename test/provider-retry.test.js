@@ -94,3 +94,26 @@ test("oversized request cooldown respects headers but does not block unrelated m
  assert.equal(state.remaining("qwen/qwen3.8-27b"),10800000);
  assert.equal(state.remaining("openai/gpt-oss-20b"),0);
 });
+
+test("short attempt backoff avoids repeated full timeouts, never hides real quota or filter results", async()=>{
+ const {createShortAttemptBackoff}=await import("../src/provider-retry.js");
+ let now=0;const state=createShortAttemptBackoff({now:()=>now});
+ const event={attemptMs:12000,durationMs:12002,category:"timeout",chainExpired:false};
+ assert.equal(state.record("p",{...event,category:"content_filtered"}),0);
+ assert.equal(state.record("p",{...event,chainExpired:true}),0);
+ assert.equal(state.record("p",{...event,durationMs:4000}),0);
+ assert.equal(state.record("p",event),30000);
+ assert.equal(state.remaining("p",12000),30000);
+ assert.equal(state.remaining("p",45000),0);
+ assert.equal(state.remaining("p",undefined),0);
+ assert.equal(state.remaining("q",12000),0);
+ now=30001;assert.equal(state.remaining("p",12000),0);
+});
+
+test("a timeout on shorter transport budget cannot suspend a longer attempt",async()=>{
+ const {createShortAttemptBackoff}=await import("../src/provider-retry.js");
+ const state=createShortAttemptBackoff({now:()=>0});
+ state.record("p",{attemptMs:5200,durationMs:5201,category:"timeout",chainExpired:false});
+ assert.equal(state.remaining("p",5200),30000);
+ assert.equal(state.remaining("p",12000),0);
+});

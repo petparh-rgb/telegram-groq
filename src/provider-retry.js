@@ -100,3 +100,32 @@ export function getSenseNovaTokenBudgets(requested) {
   const next = Math.min(8192, Math.max(6144, Math.ceil(tokens * 1.25)));
   return { initial, retry: next > initial ? next : null };
 }
+
+// A short interactive attempt that actually exhausts its own timeout should
+// not be repeated on the same transport immediately. Do not penalize requests
+// with longer budgets, real quota cooldowns, or a truncated overall deadline.
+export function createShortAttemptBackoff({now=Date.now, cooldownMs=30_000}={}){
+  const until=new Map();
+  return {
+    remaining(provider, attemptMs){
+      if(!Number.isFinite(attemptMs)||attemptMs>12_000)return 0;
+      const limits=until.get(provider)||new Map();
+      let remaining=0; const at=now();
+      for(const [cap,end] of limits){
+        if(end<=at)limits.delete(cap);
+        else if(attemptMs<=cap)remaining=Math.max(remaining,end-at);
+      }
+      return remaining;
+    },
+    record(provider,{attemptMs,durationMs,category,chainExpired}){
+      if(category!=="timeout"||chainExpired||!Number.isFinite(attemptMs)||attemptMs>12_000||
+        attemptMs<1000||!Number.isFinite(durationMs)||durationMs<attemptMs-200)return 0;
+      const limits=until.get(provider)||new Map();
+      const at=now();
+      for(const [cap,end] of limits)if(end<=at)limits.delete(cap);
+      limits.set(attemptMs,Math.max(limits.get(attemptMs)||0,at+cooldownMs));
+      until.set(provider,limits);
+      return cooldownMs;
+    }
+  };
+}

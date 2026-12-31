@@ -74,3 +74,16 @@ test("primary background simulation uses a single bounded provider budget and de
   assert.match(cycle, /deferring retry[\s\S]*?break;/);
   assert.equal((cycle.match(/createProviderDeadline\(/g) || []).length, 1);
 });
+
+test("continuity retries share the configured total budget and preserve existing save fallback",()=>{
+ const source=readFileSync(new URL("../src/bot.js",import.meta.url),"utf8");
+ const start=source.indexOf("async function updateSceneContinuityState(");
+ const end=source.indexOf("async function generateGroupSceneContributions(",start);
+ const body=source.slice(start,end);
+ assert.match(body,/createProviderDeadline\(\{timeoutMs:providerTimeoutMs\}\)/);
+ assert.match(body,/attempt <= maxAttempts && !continuityDeadline\?\.expired\(\)/);
+ assert.match(body,/providerTimeoutMs:continuityDeadline\.limit\(providerTimeoutMs\)/);
+ assert.match(body,/if \(attempt === maxAttempts \|\| continuityDeadline\?\.expired\(\)\) break/);
+ assert.match(body,/if \(!state\) \{/);
+ assert.match(body,/"story_scene_states"/);
+});

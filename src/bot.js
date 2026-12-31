@@ -97,7 +97,7 @@ import {chooseParticipationOffer} from "./city-scene-participation-offer.js";
 import {initializeNewParticipation} from "./story-participation-bootstrap.js";
 import { buildCityCalendar, projectCityBirthdays, readWorldSimulationStatus } from "./city-calendar.js";
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
-import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown, getSenseNovaTokenBudgets } from "./provider-retry.js";
+import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown, getSenseNovaTokenBudgets, createShortAttemptBackoff } from "./provider-retry.js";
 import { createProviderDeadline } from "./provider-deadline.js";
 import { buildCityFastPlan, createCityStageLimits, createCityStageRecorder, createCityDeferredArchive, createStoryReplyLimits, CITY_PLANNER_BUDGET, CITY_VERIFIER_BUDGET } from "./city-generation-speed.js";
 import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
@@ -159,7 +159,7 @@ import { createOperatorReadHandler, parseOperatorAdmins } from "./living-world/o
 import { runCityDiagnostics } from "./city-diagnostics.js";
 import { createMessagePersistence } from "./message-persistence.js";
 import { getNextStorySummaryBatch } from "./story-summary.js";
-import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure } from "./provider-diagnostics.js";
+import { createProviderDiagnostic, formatProviderDiagnostics, isTransientProviderFailure, classifyProviderError } from "./provider-diagnostics.js";
 import {createProviderRuntimeMonitor} from "./provider-runtime-monitor.js";
 import {createTurnMonitor} from "./turn-monitor.js";
 import { loadTranscriptInputs } from "./transcript-read-inputs.js";
@@ -320,6 +320,7 @@ const AI_HORDE_MODELS = process.env.AI_HORDE_MODELS
   : undefined;
 let yandexCooldownUntil = 0;
 let sensenovaCooldownUntil = 0;
+const shortAttemptBackoff = createShortAttemptBackoff();
 let zaiCooldownUntil = 0;
 let cloudflareCooldownUntil = 0;
 let gigachatCooldownUntil = 0;
@@ -629,9 +630,10 @@ const groq = {
         }
 
         // Primary provider: SenseNova (previously confirmed successful in production).
-        if (SENSENOVA_API_KEY && Date.now() < sensenovaCooldownUntil) {
+        const senseShortWait = shortAttemptBackoff.remaining("sensenova", attemptCap);
+        if (SENSENOVA_API_KEY && (Date.now() < sensenovaCooldownUntil || senseShortWait > 0)) {
           sensenovaError = new Error("SenseNova cooldown is active");
-          sensenovaError.retryAfterMs = sensenovaCooldownUntil - Date.now();
+          sensenovaError.retryAfterMs = Math.max(sensenovaCooldownUntil - Date.now(), senseShortWait);
           console.log("SenseNova skipped during provider cooldown", {
             retryAfterMs: sensenovaError.retryAfterMs,
           });
@@ -757,6 +759,11 @@ const groq = {
           } catch (error) {
             error.providerDurationMs = performance.now() - providerStartedAt;
             sensenovaError = error;
+            const shortBackoffMs = shortAttemptBackoff.record("sensenova", {
+              attemptMs: attemptCap, durationMs: error.providerDurationMs,
+              category: classifyProviderError(error), chainExpired: deadline.expired(),
+            });
+            if (shortBackoffMs) error.retryAfterMs = shortBackoffMs;
             if (Number(error?.status) === 429) {
               sensenovaCooldownUntil = extendProviderCooldown(sensenovaCooldownUntil, parseRetryAfterMs(error?.headers));
               error.retryAfterMs = sensenovaCooldownUntil - Date.now();
@@ -3175,6 +3182,8 @@ async function verifyCharacterOutputIntegrity(character, answer, story, playerNa
       .join(", ");
     const result = await groq.chat.completions.create({
       model: "openai/gpt-oss-20b",
+      providerTimeoutMs: 30_000,
+      providerAttemptTimeoutMs: 12_000,
       skipAiHorde: true,
       messages: [
         {
@@ -4155,6 +4164,7 @@ ${rejectedText}` : ""}
 `;
 
   let lastRejectedAnswer = String(rejectedText || "").slice(0, 1000);
+  const fallbackLimits=createStoryReplyLimits();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const result = await groq.chat.completions.create({
@@ -4188,7 +4198,7 @@ ${rejectedText}` : ""}
           }
         ],
         temperature: attempt === 0 ? 0.8 : 0.95,
-        max_tokens: story.adult_mode ? 700 : 300,
+        ...fallbackLimits(story.adult_mode ? 700 : 300),
       });
       logModelOutput(`mandatoryCharacterFallback attempt ${attempt + 1}`, result);
       assertCompletionNotFiltered(result, "mandatoryCharacterFallback");
@@ -4626,10 +4636,11 @@ async function updateSceneContinuityState(story, previousState = "", latestEvent
 
   let state = null;
   const maxAttempts = 3;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  const continuityDeadline = providerTimeoutMs === undefined ? null : createProviderDeadline({timeoutMs:providerTimeoutMs});
+  for (let attempt = 1; attempt <= maxAttempts && !continuityDeadline?.expired(); attempt++) {
     try {
       const result = await groq.chat.completions.create({
-        providerTimeoutMs,
+        ...(continuityDeadline ? {providerTimeoutMs:continuityDeadline.limit(providerTimeoutMs),providerAttemptTimeoutMs:12_000} : {}),
         skipAiHorde: true,
         model: "qwen/qwen3.8-27b",
         messages: [
@@ -4662,8 +4673,10 @@ ${buildAdultSceneMemoryRules(story.adult_mode)}
       }
     } catch (error) {
       logSafeError(`Scene continuity AI attempt ${attempt}/${maxAttempts} failed`, error);
-      if (attempt === maxAttempts) break;
-      await new Promise(r => setTimeout(r, 800 * attempt));
+      if (attempt === maxAttempts || continuityDeadline?.expired()) break;
+      const retryWait = 800 * attempt;
+      if (continuityDeadline && continuityDeadline.remainingMs() <= retryWait) break;
+      await new Promise(r => setTimeout(r, retryWait));
     }
   }
 
