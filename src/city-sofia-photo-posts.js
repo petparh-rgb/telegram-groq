@@ -243,6 +243,7 @@ export const sofiaPhotoFeedScene=scene=>{
  return newArt&&existsSync(newArt)?scene:null;
 };
 export async function rosterSofiaPhotoAssets(db,worldId){
+ console.log("SOFIA PHOTO ASSETS", { worldId });
  const rows=await db("city_social_art",{world_id:"eq."+worldId,scene_key:"in.("+draftKeys.join(",")+")",
    select:"world_id,scene_key,published_at_city",limit:String(draftKeys.length+1)});
  const assets=new Map();
