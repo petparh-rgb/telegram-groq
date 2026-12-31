@@ -107,6 +107,11 @@ import { Bot, InlineKeyboard, Keyboard, InputFile } from "grammy";
 import Groq from "groq-sdk";
 import { returnedMissedCallIds } from "./phone-callback-receipt.js";
 import { createPhoneSystem } from "./phone.js";
+
+// Track active section for priority-based generation
+export function setActiveSection(world, section) {
+  return { ...world, active_section: section, last_user_activity: Date.now() };
+}
 import { createPhoneHomePresence, createPhoneLocation } from "./phone-home-presence.js";
 import { isPhoneCallExpired as isMiniPhoneCallExpired, isPhoneCallHandedOffToStory } from "./phone-hold.js";
 import { createChatLock, assertChatLockActive } from "./chat-lock.js";
