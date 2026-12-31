@@ -280,15 +280,17 @@ export function advanceSofiaBackgroundAffairs({ world, worldId, roster, cityMs }
   const loverCallsMax = parseInt(digest(worldId, cityMs, "lover-calls").slice(0, 4), 16) % 3 === 0;
   if (loverCallsMax && partner) {
     const loverMsgs = [
-      `Макс, это ${partner.name}. София занята. Перезвони позже.`,
-      `Макс? Это ${partner.name}. Твоя жена сейчас со мной. Слышишь?`,
-      `${partner.name}: Макс, София не может говорить. Она... занята.`,
-      `Это ${partner.name}. София просила передать что любит тебя. *стоны на фоне*`
+      `Макс, это ${partner.name}. Только что выебал твою Софию. Она кончила.`,
+      `Макс? Это ${partner.name}. Твоя жена сосала мне. Проглотила.`,
+      `${partner.name}: Макс, выебал Софию раком. Она стонала моё имя.`,
+      `Это ${partner.name}. София просила передать что ты хуже меня. *смеётся*`,
+      `Макс, ${partner.name}. Кончил Софии на лицо. Она облизывалась.`,
+      `${partner.name}: Макс, твоя жена — шлюха. Только что доказала.`
     ];
     const loverMsg = pick(loverMsgs, digest(worldId, cityMs, "lover-msg"));
     next = enqueueSofiaPhoneUpdate({
       world: next, worldId,
-      key: "sofia-calls:" + digest(worldId, cityMs, "lover-call"),
+      key: "lover-calls:" + digest(worldId, cityMs, "lover-call"),
       cityMs, text: loverMsg, ttl: 2 * H
     });
   }
