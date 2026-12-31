@@ -86,3 +86,11 @@ test("SenseNova truncation retries strictly increase the budget without exceedin
  assert.deepEqual(getSenseNovaTokenBudgets(8192),{initial:8192,retry:null});
  assert.deepEqual(getSenseNovaTokenBudgets(10000),{initial:8192,retry:null});
 });
+
+test("oversized request cooldown respects headers but does not block unrelated models",()=>{
+ const state=createQuotaCooldown({now:()=>0});
+ const delay=state.record({status:429,message:"Request too large for model `qwen/qwen3.8-27b` in organization. Limit 1000, Requested 1003.",headers:{"x-ratelimit-reset-tokens":"3h"}},"qwen/qwen3.8-27b");
+ assert.equal(delay,10800000);
+ assert.equal(state.remaining("qwen/qwen3.8-27b"),10800000);
+ assert.equal(state.remaining("openai/gpt-oss-20b"),0);
+});

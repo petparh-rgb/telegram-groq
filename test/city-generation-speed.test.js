@@ -75,3 +75,16 @@ test("queued archive waits for idle, coalesces cutoffs, and preserves a requeste
   await schedule.shift()();
   assert.deepEqual(calls,[[b,{flushAll:true,maxMessageId:"90071992547409931"}]]);
 });
+
+test("foreground story reply has a shared deadline and caps ordinary answer length", async()=>{
+ const {createStoryReplyLimits}=await import("../src/city-generation-speed.js");
+ let now=0;
+ const limits=createStoryReplyLimits({ordinary:true,now:()=>now});
+ assert.deepEqual(limits(900),{providerTimeoutMs:30000,providerAttemptTimeoutMs:12000,max_tokens:600});
+ now=24000;
+ assert.deepEqual(limits(300),{providerTimeoutMs:6000,providerAttemptTimeoutMs:12000,max_tokens:300});
+ now=30000;
+ assert.throws(()=>limits(900),{code:"AI_DEADLINE_EXCEEDED"});
+ const transportOnly=createStoryReplyLimits({now:()=>0});
+ assert.equal(transportOnly(1400).max_tokens,1400);
+});

@@ -99,7 +99,7 @@ import { buildCityCalendar, projectCityBirthdays, readWorldSimulationStatus } fr
 import { createAdminMaintenanceWorker } from "./admin-maintenance.js";
 import { getHeader, parseRetryAfterMs, createQuotaCooldown, extendProviderCooldown, getSenseNovaTokenBudgets } from "./provider-retry.js";
 import { createProviderDeadline } from "./provider-deadline.js";
-import { buildCityFastPlan, createCityStageLimits, createCityStageRecorder, createCityDeferredArchive, CITY_PLANNER_BUDGET, CITY_VERIFIER_BUDGET } from "./city-generation-speed.js";
+import { buildCityFastPlan, createCityStageLimits, createCityStageRecorder, createCityDeferredArchive, createStoryReplyLimits, CITY_PLANNER_BUDGET, CITY_VERIFIER_BUDGET } from "./city-generation-speed.js";
 import { readDeliveredMiniDialogue, recoverDeliveredGroupTurn, runStoryPostTurn } from "./story-post-turn.js";
 
 
@@ -2251,6 +2251,7 @@ worldLife = createWorldLifeSystem({
       ? [...ALLOWED_USERS] : [Number(chatId)];
     return canRunIdleTask({
       locallyBusy: () => !pollingReady || memoryBackfillJobs.has("owner") ||
+        turnMonitor.hasActive(String(getSharedWorldChatId(chatId,getSharedWorldScopeOptions()))) ||
         ids.some(id => wizards.has(id) || storyQueues.has(id) || processingMiniStories.has(id) || phone.isCallBusy(id)),
       readFocus: () => readCityFocus(chatId),
     });
@@ -3806,6 +3807,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     ...messages,
     { role: "user", content: [phaseInstruction,sceneVoiceFormat(character.name,Boolean(story._sceneRosterAuthority&&story.characters.length>1))].filter(Boolean).join("\n") + "\nПиши только новый вклад персонажа "+character.name+". Реплики других участников, в том числе уже сохранённые в этом ходу, не являются твоими и не требуют пересказывать их от своего лица." },
   ];
+  const replyLimits = createStoryReplyLimits({ ordinary: !story.adult_mode });
   let completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
     messages: replyMessages,
@@ -3813,7 +3815,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     temperature: 0.65,
     // AI Horde enforces a 512-token free-response ceiling; other providers
     // can use the larger budget directly.
-    max_tokens: story.adult_mode ? 1400 : 900,
+    ...replyLimits(story.adult_mode ? 1400 : 900),
   });
   logModelOutput("generateReply", completion);
   assertCompletionNotFiltered(completion, "generateReply");
@@ -3838,7 +3840,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
           },
         ],
         temperature: 0.55,
-        max_tokens: story.adult_mode ? 1400 : 900,
+        ...replyLimits(story.adult_mode ? 1400 : 900),
       });
       logModelOutput(`generateReply continuation ${continuation + 1}`, continued);
       assertCompletionNotFiltered(continued, "generateReply continuation");
@@ -3889,7 +3891,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
           },
         ],
         temperature: 0.75,
-        max_tokens: 900,
+        ...replyLimits(900),
       });
       assertCompletionNotFiltered(retry, "generateReply retry");
       answer = retry.choices[0]?.message?.content?.trim() || "";
@@ -9951,7 +9953,7 @@ async function miniStoryBlockReason(chatId,{allowActiveCall=false}={}){
 const processingMiniStories = new Map();
 const deferredCityArchive = createCityDeferredArchive({
   run:archiveStoryFacts,
-  canStart:()=>pollingReady && !processingMiniStories.size,
+  canStart:()=>pollingReady && !processingMiniStories.size && !turnMonitor.hasActive(),
   onError:error=>logSafeError("Deferred City story archive failed",error),
 });
 

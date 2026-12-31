@@ -18,6 +18,7 @@ export function createTurnMonitor({now=()=>performance.now(),onFinished}={}){
   while(completed.length&&(completed[0].at>at||at-completed[0].at>WINDOW_MS))completed.shift();
  };
  return {
+  hasActive(scope){return [...active.values()].some(t=>scope===undefined||t.scope===scope);},
   begin(scope,channel){
    if(typeof scope!=="string"||!scope||!["telegram","mini_app"].includes(channel))return noop();
    if(active.size>=LIMIT)return noop();

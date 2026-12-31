@@ -72,7 +72,7 @@ export function createQuotaCooldown({ now = Date.now } = {}) {
       const recordedAt = now();
       const delay = status === 413 ? 60_000 : providerRetryDelayMs(error, recordedAt);
       const key = String(model || "");
-      const match = providerErrorMessage(error).match(/\brate limit reached for model\s+["'`]?([\w./:-]+?)(?=\.(?:\s|$)|[\s"'\`,;!?)]|$)/i);
+      const match = providerErrorMessage(error).match(/\b(?:rate limit reached|request too large) for model\s+["'`]?([\w./:-]+?)(?=\.(?:\s|$)|[\s"'\`,;!?)]|$)/i);
       const until = recordedAt + delay;
       if (key && (status === 413 || match?.[1] === key)) {
         modelUntil.set(key, Math.max(modelUntil.get(key) || 0, until));

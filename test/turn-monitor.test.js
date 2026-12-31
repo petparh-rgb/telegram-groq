@@ -55,3 +55,15 @@ test("completed sample retention is capped and observer errors do not affect the
  assert.equal(m.snapshot(["scope"]).completedTiming.all.count,256);
  assert.equal(m.snapshot(["scope"]).processing,0);
 });
+
+test("foreground work includes queued turns before they obtain the lease",()=>{
+ const m=createTurnMonitor({now:()=>0});
+ const t=m.begin("owner","mini_app");
+ assert.equal(m.hasActive("owner"),true);
+ assert.equal(m.hasActive("other"),false);
+ assert.equal(m.hasActive(),true);
+ t.start();
+ assert.equal(m.hasActive("owner"),true);
+ t.finish();
+ assert.equal(m.hasActive(),false);
+});

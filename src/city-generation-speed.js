@@ -4,6 +4,19 @@ import { createProviderDeadline } from "./provider-deadline.js";
 export const CITY_PLANNER_BUDGET = { totalMs: 30_000, attemptMs: 12_000 };
 export const CITY_VERIFIER_BUDGET = { totalMs: 52_000, attemptMs: 18_000 };
 
+// Foreground story transport: keep a bounded wait across continuations.
+// Existing safety checks, provider order and saved context are unchanged.
+export const STORY_REPLY_BUDGET = Object.freeze({ totalMs: 30_000, attemptMs: 12_000 });
+export function createStoryReplyLimits({ ordinary = false, now } = {}) {
+  const stage = createProviderDeadline({ timeoutMs: STORY_REPLY_BUDGET.totalMs, now });
+  return requested => ({
+    providerTimeoutMs: stage.limit(STORY_REPLY_BUDGET.totalMs),
+    providerAttemptTimeoutMs: STORY_REPLY_BUDGET.attemptMs,
+    max_tokens: ordinary ? Math.min(requested, 600) : requested,
+  });
+}
+
+
 /** No model-based plan where the active responder set is already determinate. */
 export function buildCityFastPlan({characters, text, resolution, arrivals = []}) {
   if (!Array.isArray(characters) || characters.length < 1 || characters.length > 3 || arrivals.length) return null;
