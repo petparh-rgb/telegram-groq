@@ -19,7 +19,7 @@ export function sofiaMorningRoom(cityTime, proposedRoom, sceneRoom) {
   return "homeliving";
 }
 export function sharedHomeAt(character, update, previous, at) {
-  if (!isSofia(character)) return null;
+  if (!isSofia(character)&&!isVictoriaHouseholdResident(character)) return null;
   if (!update) return previous?.shared_home_at || null;
   if (update.public_location_id || update.private_zone_id) return null;
   return /^(дома?|home)$/iu.test(String(update.location || "").trim()) ? at : null;
@@ -30,7 +30,12 @@ function separatedHome(row,now){
     cityTimeAt(readCityClock(world.city_clock),now.getTime()).getTime()));
 }
 function scheduledSharedHome(row, character, now) {
-  return !separatedHome(row,now)&&isSofiaHomeMorning(character, cityTimeAt(readCityClock(row?.world_state?.city_clock), now.getTime()));
+  const cityTime=cityTimeAt(readCityClock(row?.world_state?.city_clock), now.getTime());
+  if(isVictoriaHouseholdResident(character)){
+    const day=cityTime.getUTCDay(),hour=cityTime.getUTCHours()+cityTime.getUTCMinutes()/60;
+    return !(day===3&&hour>=13&&hour<15||day===6&&hour>=14&&hour<16);
+  }
+  return !separatedHome(row,now)&&isSofiaHomeMorning(character,cityTime);
 }
 export function confirmedSharedHome(row, character, now = new Date()) {
   if ((!isSofia(character)&&!isVictoriaHouseholdResident(character))||(isSofia(character)&&separatedHome(row,now))) return false;
