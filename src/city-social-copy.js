@@ -140,6 +140,7 @@ export const sofiaSocialCopy=Object.freeze({
 
 // These are separately dated publications, not replacements in the daily cycle.
 const extras=Object.freeze({
+ "sofia-newyear-lace":Object.freeze({mature:true,title:"Вечер в чёрном кружеве",text:"Иногда настроение лучше всего передаёт один кадр. Решила оставить его здесь."}),
  "bookshop":Object.freeze({mature:false,title:"Между страницами",text:"В букинистическом открыла первую попавшуюся книгу, а из неё выпала открытка. Теперь я хочу знать, кто её там оставил."}),
  "park-bench":Object.freeze({mature:false,title:"Лавочка подвела",text:"В парке сухой оказалась ровно половина лавочки. Угадайте, на какую я сначала села."}),
  "late-piano":Object.freeze({mature:true,title:"Одна нота",text:"Увидела пианино и не удержалась. Нажала одну клавишу и сразу оглянулась, будто меня сейчас попросят сыграть что-нибудь ещё."}),
