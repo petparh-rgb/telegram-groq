@@ -32,6 +32,7 @@ export const cityArtemId = "0129819b-5b1b-4509-bca6-8b4fc08f99ca";
 export const bedroomStoryCompositions = Object.freeze({
   [sofiaDmitryBedroom]: Object.freeze([citySofiaId,cityDmitryId]),
   [seatedSofiaBedroom]: Object.freeze([citySofiaId]),
+  "homebedroom-victoria-lace": Object.freeze(["5a373c5e-a9c2-4b4c-88ba-1276f7cc947e"]),
   [sofiaArtemBedroom]: Object.freeze([citySofiaId,cityArtemId]),
   ...Object.fromEntries(Object.keys(bedroomActionCompositions).map(key=>[key,Object.freeze([citySofiaId,cityArtemId])])),
   [sofiaArtemVladBedroom]: Object.freeze([citySofiaId,cityArtemId,cityVladId]),
