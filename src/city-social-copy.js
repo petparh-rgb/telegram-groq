@@ -140,6 +140,7 @@ export const sofiaSocialCopy=Object.freeze({
 
 // These are separately dated publications, not replacements in the daily cycle.
 const extras=Object.freeze({
+ "sofia-red-satin-new":Object.freeze({mature:true,title:"Красный сатин",text:"Сегодня выбрала красное. Кажется, этому платью особенно идёт вечерний свет."}),
  "sofia-night-satin":Object.freeze({mature:true,title:"Чёрный сатин",text:"Ночной город за окном и любимый вечерний образ. Иногда больше ничего не нужно."}),
  "sofia-newyear-lace":Object.freeze({mature:true,title:"Вечер в чёрном кружеве",text:"Иногда настроение лучше всего передаёт один кадр. Решила оставить его здесь."}),
  "bookshop":Object.freeze({mature:false,title:"Между страницами",text:"В букинистическом открыла первую попавшуюся книгу, а из неё выпала открытка. Теперь я хочу знать, кто её там оставил."}),

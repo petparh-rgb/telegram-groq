@@ -8,7 +8,7 @@ import {readResidentSocialComments} from "./city-resident-comments.js";
 import {addCitySocialComments,changeCitySocialComment} from "./city-social-comments.js";
 import {readCityNews} from "./city-news.js";
 import {createHash} from "node:crypto";
-import {residentSocialCopy,sofiaSocialCopy,extraSofiaSocialCopy} from "./city-social-copy.js";
+import {residentSocialCopy,sofiaSocialCopy,extraSofiaSocialCopy,extraSofiaSocialKeys} from "./city-social-copy.js";
 
 import {giftSocialCopy,giftSocialMedia,readGiftSocialPosts} from "./city-social-gifts.js";
 import {readAssetRegistry} from "./living-world/property-assets.js";
@@ -131,7 +131,7 @@ export function readCitySocial({world,worldId,roster,realMs,cityMs,mature=false,
    const id=sofiaPublishedPhotoId({worldId,entry,copy,actorId:sofia.id});
    push(id,sofia.id,entry.at,copy.title,copy.text,copy.mature,sofiaPhotoFeedScene(entry.scene),null,copy.topic);
   }
-  for(const entry of Array.isArray(extraPublications)?extraPublications.slice(0,4):[]){
+  for(const entry of Array.isArray(extraPublications)?extraPublications.slice(0,extraSofiaSocialKeys.length):[]){
    const copy=extraSofiaSocialCopy(entry?.scene);
    if(!copy||copy.mature!==(mature===true)||!stamp(entry.at)||entry.at>cityMs||seenSpecials.has(entry.scene))continue;
    seenSpecials.add(entry.scene);
