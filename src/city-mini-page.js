@@ -663,6 +663,9 @@ ${cityNightTheme}
 export const cityMiniWebHtml = cityMiniHtml
   .replace('<script src="https://telegram.org/js/telegram-web-app.js"></script>','')
   .replace('<main id="city-shell">','<main id="city-shell" hidden>')
+  .replace('Подключение к Telegram…','Загрузка Новоленда…')
+  .replace('Продолжить диалог в Telegram','Продолжить диалог')
+  .replace('Открыть Telegram-чат','Открыть чат')
   .replace('class="city-web-gate" hidden','class="city-web-gate"')
   .replace("<body>",'<body class="city-web-surface">')
   .replace('<title>Новоленд · Memory AI</title>',`<meta name="theme-color" content="#130d20">
@@ -685,7 +688,7 @@ body.city-web-surface{padding-top:max(12px,env(safe-area-inset-top,0px));padding
 <input id="city-web-paste" type="password" maxlength="512" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" aria-describedby="city-web-paste-help city-web-paste-status" required>
 <button id="city-web-paste-submit" type="submit">Войти в Новоленд</button>
 <p class="muted" id="city-web-paste-status" role="status"></p>
-<p id="city-web-paste-help">Введи личный код доступа. Можно также получить одноразовый код в Telegram → Город → Настройки → Получить код для входа.</p>
+<p id="city-web-paste-help">Введи личный код доступа к Новоленду. Telegram не нужен.</p>
 </form><button id="city-web-recheck"`)
   .replace('<button id="city-web-logout"',`<details class="city-web-install-guide" id="city-web-install-guide" hidden>
 <summary>Добавить Новоленд на экран iPhone</summary>
@@ -765,7 +768,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         if(session.status!==401&&session.status!==403)throw Error(String(session.status));
         if(proof){
           input.value="";
-          status.textContent=exchanged?"Код принят, но вход не сохранился. Попробуй войти ещё раз.":"Код неверный или одноразовый код уже использован либо истёк. Проверь личный код или получи новый одноразовый код в Telegram.";
+          status.textContent=exchanged?"Код принят, но вход не сохранился. Попробуй войти ещё раз.":"Код неверный или одноразовый код уже использован либо истёк. Проверь личный код доступа и попробуй снова.";
         }else hint.textContent="Для этого устройства пока нет входа.";
         return;
       }
@@ -2723,7 +2726,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     }
   }
   async function load(){
-    if(!hasCityIdentity()){byId("status").textContent="Откройте карту через кнопку в Telegram.";return;}
+    if(!hasCityIdentity()){byId("status").textContent=webSurface?"Войди в Новоленд по личному коду.":"Откройте карту через кнопку в Telegram.";return;}
     if(busy||desireSaving)return;
     busy=true;clearCityVisual();renderCityVisual();byId("refresh").disabled=true;
     try{
@@ -2753,7 +2756,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       if ((checkpointAdvanced || skipFinished) && ["calendar", "journal"].includes(activeTab)) {
         void loadList(activeTab);
       }
-    }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?"Доступ недоступен. Откройте карту заново через бота.":"Не удалось загрузить город.";}
+    }catch(error){if(error.message==="401")watchClock(false);byId("status").textContent=error.message==="401"?(webSurface?"Вход истёк. Войди снова по личному коду.":"Доступ недоступен. Откройте карту заново через бота."):"Не удалось загрузить город.";}
     finally{busy=false;byId("refresh").disabled=false;if(data)render();if(visualEligible())void refreshCityVisual();void checkNpcOpening();}
   }
   async function move(to,{showRoom=true,renderAfter=true}={}){
@@ -2768,7 +2771,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       if(!response.ok&&response.status!==409)throw new Error(String(response.status));
       data=await response.json();if(Number.isSafeInteger(data.observationServerMs))serverClockOffset=data.observationServerMs-Date.now();selected=data.currentId;confirmed=Boolean(data.moved&&data.currentId===to);
       byId("status").textContent=(data.moved?"Перемещение сохранено. ":"Маршрут недоступен или состояние изменилось. ")+"Время города: "+data.clock;
-    }catch(error){byId("status").textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось подтвердить перемещение. Обновите карту.";}
+    }catch(error){byId("status").textContent=error.message==="401"?(webSurface?"Вход истёк. Войди снова по личному коду.":"Откройте карту заново через бота."):"Не удалось подтвердить перемещение. Обновите карту.";}
     finally{busy=false;byId("refresh").disabled=false;if(renderAfter&&data)render();if(renderAfter&&visualEligible())void refreshCityVisual();}
     if(confirmed&&showRoom&&activeTab==="map-tab"&&!mapWindow.open&&!data.carOccupied)openLocationWindow();
     return confirmed;
@@ -2924,7 +2927,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
       }else{
         journalEntries=filterJournal(result.entries,"");journalReady=true;renderJournal();
       }
-    }catch(error){if(version===listVersion)panel.textContent=error.message==="401"?"Откройте карту заново через бота.":"Не удалось загрузить список.";}
+    }catch(error){if(version===listVersion)panel.textContent=error.message==="401"?(webSurface?"Вход истёк. Войди снова по личному коду.":"Откройте карту заново через бота."):"Не удалось загрузить список.";}
   }
   let activeTab="map-tab";
   const navKeys=["map-tab","characters-tab","stories-tab","phone-tab","journal","settings-tab"];
@@ -3342,7 +3345,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
     for(const message of d.messages)messages.append(element("div",message.text,"bubble"+(message.speaker==="user"?" mine":"")));
     if(!d.messages.length)messages.append(element("p","Сообщений пока нет.","muted"));
     messages.scrollTop=messages.scrollHeight;
-    byId("dialogue-note").textContent=d.handoff?"Разговор перешёл в историю. Продолжи сюжет в Telegram.":phoneBusy?"Персонаж отвечает…":phoneNeedsRefresh?"Обнови разговор перед отправкой.":"Сообщения сохраняются в памяти звонка.";
+    byId("dialogue-note").textContent=d.handoff?(webSurface?"Разговор перешёл в историю. Продолжи её во вкладке «Истории».":"Разговор перешёл в историю. Продолжи сюжет в Telegram."):phoneBusy?"Персонаж отвечает…":phoneNeedsRefresh?"Обнови разговор перед отправкой.":"Сообщения сохраняются в памяти звонка.";
     const blocked=phoneBusy||phoneNeedsRefresh||phoneData.blocked||d.handoff;
     draft.disabled=blocked;send.disabled=blocked||!String(draft.value||"").trim();
   }

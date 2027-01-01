@@ -226,7 +226,9 @@ test("home-screen app assets are same-origin, bounded and never expose world dat
     assert.match(html, /rel="apple-touch-icon" href="\/city-web\/icon-180.png"/);
     assert.match(html, /<form id="city-web-paste-form"[^>]*>\s*<label for="city-web-paste">Код доступа<\/label>/);
     assert.match(html, /id="city-web-paste-submit" type="submit">Войти в Новоленд/);
-    assert.doesNotMatch(html, /Вставить ссылку вручную/);
+    assert.doesNotMatch(html, /Вставить ссылку вручную|Подключение к Telegram|Получить код для входа»\.<\/p>/);
+    assert.match(html, /Загрузка Новоленда…/);
+    assert.match(html, /Введи личный код доступа к Новоленду\./);
     assert.match(web.headers.get("content-security-policy"), /manifest-src 'self'/);
     const mini=await fetch(url+"/city-app");
     const miniHtml=await mini.text();
@@ -382,7 +384,8 @@ test("visible standalone entry shows progress, recovery and success without chan
   assert.equal(byId("city-web-paste-status").textContent,"Проверяем код…");
   exchange({ok:false,status:401});
   await first;
-  assert.match(byId("city-web-paste-status").textContent,/истёк.*Telegram/);
+  assert.match(byId("city-web-paste-status").textContent,/истёк.*личный код доступа/);
+  assert.doesNotMatch(byId("city-web-paste-status").textContent,/Telegram/);
   assert.equal(byId("city-web-paste-submit").disabled,false);
   assert.equal(opened,0);
 
