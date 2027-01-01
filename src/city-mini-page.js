@@ -1,5 +1,6 @@
 import {createCityStoryDrafts,filterCityJournal,cityStoryTemplates} from "./city-companion-ux.js";
 import {cityCivicArt,cityLeraPortraitPath} from "./city-civic-art.js";
+import {cityVictoriaHouseholdId} from "./city-victoria-household.js";
 import {readCityPairInput} from "./city-web-install.js";
 import {cityCastFloorCalibrations,cityCastHeightRatios,cityStandingScale,cityArchitecturalFloorReferences,projectCityArchitecturalFloor} from "./city-cast-placement.js";
 import {chooseSofiaLivingComposition,sofiaLivingLooks,sofiaLivingRoom} from "./city-sofia-living-looks.js";
@@ -704,7 +705,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   const architecturalFloors=${JSON.stringify(cityArchitecturalFloorReferences)},projectArchitecturalFloor=${projectCityArchitecturalFloor.toString()};
   const castRatios=${JSON.stringify(cityCastHeightRatios)},floorCalibrations=${JSON.stringify(cityCastFloorCalibrations)},standingScale=${cityStandingScale.toString()};
   const locationDepth = ${JSON.stringify(cityDepthProfiles)}, depthFallback = ${JSON.stringify(defaultCityDepth)};
-  const sofiaId=${JSON.stringify(citySofiaId)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
+  const sofiaId=${JSON.stringify(citySofiaId)}, victoriaId=${JSON.stringify(cityVictoriaHouseholdId)}, pairBedroom=${JSON.stringify(sofiaArtemBedroom)};
   const trioBedroom=${JSON.stringify(sofiaArtemVladBedroom)};
   const livingLooks=${JSON.stringify(sofiaLivingLooks)},livingRoom=${JSON.stringify(sofiaLivingRoom)};
   const livingComposition=${chooseSofiaLivingComposition.toString()};
@@ -2653,7 +2654,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         add(details,"small",homePresenceLabel(resident));
         const profile=add(row,"button","Профиль","secondary");
         profile.addEventListener("click",()=>showCharacterProfile(resident.characterId));
-        if(resident.characterId===sofiaId&&!data.paused&&!data.cityTime?.pending){const talk=add(row,"button","Позвать Софию");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
+        if((resident.characterId===sofiaId||resident.characterId===victoriaId)&&!data.paused&&!data.cityTime?.pending){const talk=add(row,"button",resident.characterId===sofiaId?"Позвать Софию":"Позвать Викторию");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
       }
       const offer=data.initiative,offerVisitor=confirmedCast().find(v=>v.characterId===offer?.characterId);
       const offerKey=offer?data.currentId+":"+offer.characterId+":"+offer.offerId:"";

@@ -7,12 +7,22 @@ import { cityAllowsLocalConversationInitiative } from "./city-initiative.js";
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
 
 const SOFIA_HOME_TITLE = "Разговор дома — София";
+const VICTORIA_HOME_TITLE = "Разговор дома — Виктория";
+const VICTORIA_HOME_CONFIRMED = "Виктория дома, но её присутствие в этой комнате не подтверждено.";
+const VICTORIA_HOME_SCHEDULED = "По распорядку Виктория может быть дома; её точная позиция не подтверждена.";
 const SOFIA_HOME_OPENING = "Локация: общий дом Макса и Софии. ";
 const SOFIA_HOME_CONFIRMED = "Они находятся дома одновременно.";
 const SOFIA_HOME_SCHEDULED = "По распорядку София может быть дома. Её точная позиция не подтверждена.";
 
 export function cityMeetingSceneForDisplay(title, scene) {
   if (typeof scene !== "string" || typeof title !== "string") return scene;
+  if (title === VICTORIA_HOME_TITLE) {
+    const roomInvite=/^Локация: ([^.]+)\. Макс хочет позвать Викторию для обычного разговора\. /u.exec(scene);
+    if(roomInvite){
+      const status=scene.startsWith(roomInvite[0]+VICTORIA_HOME_CONFIRMED) ? VICTORIA_HOME_CONFIRMED : VICTORIA_HOME_SCHEDULED;
+      return roomInvite[1]+". Макс может позвать Викторию. "+status;
+    }
+  }
   if (title === SOFIA_HOME_TITLE) {
     const exact=/^Локация: ([^.]+)\. (София первой обращается к Максу|Макс хочет поговорить с Софией)[.;]/u.exec(scene);
     if(exact)return exact[1]+". "+exact[2]+".";
@@ -72,6 +82,15 @@ export function buildCityMeeting({ character, locationId, expectedLocationId, no
     return {characterId:String(character.id),title:SOFIA_HOME_TITLE,scene:"Локация: "+location.name+". "+
       (initiatedByCharacter?"София первой обращается к Максу. Слова выбирает сама. Макс ещё не ответил.":"Макс хочет поговорить с Софией; она может ответить или продолжить свои дела.")+
       " Обычный разговор дома в одной комнате. Учитывай память и отношения. Не приписывай Максу действий, слов или чувств."};
+  }
+  if(isSharedHomeLocation(location.id)&&isVictoriaHouseholdResident(character)&&!samePrivateRoom){
+    if(!eligible(character)||initiatedByCharacter||(!confirmedSharedHome&&!scheduledSharedHome))return null;
+    const room=location.id==="home"?getCityLocation("homehall"):location;
+    return {characterId:String(character.id),title:VICTORIA_HOME_TITLE,homeInvitation:true,ordinaryConversation:true,
+      scene:"Локация: "+room.name+". Макс хочет позвать Викторию для обычного разговора. "+
+        (confirmedSharedHome?VICTORIA_HOME_CONFIRMED:VICTORIA_HOME_SCHEDULED)+
+        " Не утверждай, что Виктория уже рядом. Она может отозваться, подойти, попросить подождать или отказаться. "+
+        " Не меняй позицию Макса и не приписывай ему действий, слов или чувств. Учитывай память и отношения."};
   }
   if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome || scheduledSharedHome) && !(isVictoriaHouseholdResident(character)&&samePrivateRoom)){
     if((!confirmedSharedHome&&!scheduledSharedHome)||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;

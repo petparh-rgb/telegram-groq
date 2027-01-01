@@ -1552,7 +1552,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
           }
           return { opened: false, message: "Встреча уже недоступна по текущему расписанию или ты сменил локацию. Обнови /city." };
         }
-        const adultFields=newStoryAdultFields(miniApp && miniStoryAdultDefault(chatId), undefined, {characters:[character]});
+        const adultFields=newStoryAdultFields(!meeting.ordinaryConversation && miniApp && miniStoryAdultDefault(chatId), undefined, {characters:[character]});
         if(invitation){
           const unavailable={opened:false,message:"Подтверждение встречи изменилось. Обнови карту и попробуй снова."};
           const positions=await db("bot_city_positions",{world_id:"eq."+String(worldId),select:"location_id,updated_at",limit:"2"});
@@ -1607,7 +1607,7 @@ async function openCityMeeting(chatId, expectedLocationId, characterId, offerId 
         return { opened: true, storyId:String(story.id), message: offerId !== null
           ? character.name + " замечает Макса и обращается к нему.\nНапиши, что хочешь ответить."
           : meeting.homeInvitation
-            ? "Открыто приглашение Софии: "+view.location.name+". Напиши, что хочешь сказать. София ещё не в этой комнате по подтверждённым данным."
+            ? "Открыто приглашение: "+character.name+" — "+view.location.name+". Напиши, что хочешь сказать. Присутствие персонажа в этой комнате ещё не подтверждено."
             : "Открыта обычная встреча: " + character.name + " — " + view.location.name + ".\nНапиши, что хочешь сказать. Персонаж может ответить или отказаться от разговора." };
       });
     });
