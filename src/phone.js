@@ -398,6 +398,7 @@ function asksCurrentCityTime(message) {
 
 export function createPhoneSystem({
   bot,
+  telegramNotificationsEnabled = true,
   db,
   groq,
   getCharacter,
@@ -590,7 +591,7 @@ export function createPhoneSystem({
   async function removePreviousCallKeyboard(chatId, call) {
     if (!call?.controlsMessageId) return;
     try {
-      await bot.api.editMessageReplyMarkup(chatId, call.controlsMessageId, {
+      if (telegramNotificationsEnabled) await bot.api.editMessageReplyMarkup(chatId, call.controlsMessageId, {
         reply_markup: { inline_keyboard: [] },
       });
     } catch (error) {
@@ -984,7 +985,7 @@ const characters = uniqueCharacters;
       story,
     });
 
-    if(!notifyTelegram)return true;
+    if(!notifyTelegram||!telegramNotificationsEnabled)return true;
     const keyboard = new InlineKeyboard()
       .text("📞 Ответить", "phoneaccept_" + call.id)
       .text("Отклонить", "phonedecline_" + call.id);

@@ -27,12 +27,13 @@ function cookieValue(header, name) {
 
 export function createCityWebAuth({
   enabled = false, origin: candidateOrigin, botToken, allowedUsers, now = Date.now, pairLimit = 64,
-  directAccessHash, directUserId,
+  directAccessHash, directUserId, sessionSecret,
 } = {}) {
   const origin = configuredOrigin(candidateOrigin);
-  if (enabled !== true || !origin || typeof botToken !== "string" || !botToken ||
+  const signingSecret = sessionSecret === undefined ? botToken : sessionSecret;
+  if (enabled !== true || !origin || typeof signingSecret !== "string" || !signingSecret ||
     typeof allowedUsers?.has !== "function") return null;
-  const key = createHmac("sha256", botToken).update("Memory City / browser session / v1\n" + origin).digest();
+  const key = createHmac("sha256", signingSecret).update("Memory City / browser session / v1\n" + origin).digest();
   const sign = payload => createHmac("sha256", key).update(payload).digest();
   const allowed = id => Number.isSafeInteger(id) && id > 0 && allowedUsers.has(id);
   const links = new Map();

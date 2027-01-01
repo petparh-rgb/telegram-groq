@@ -395,3 +395,32 @@ test("visible standalone entry shows progress, recovery and success without chan
   assert.equal(byId("city-shell").hidden,false);
   assert.deepEqual(calls,["/city-web-exchange","/city-web-session","/city-web-exchange","/city-web-session"]);
 });
+
+test("standalone web city uses its own secret, keeps direct identity, rejects Telegram credentials", async () => {
+  const proof = "r".repeat(43);
+  const directAccessHash = createHash("sha256").update(proof).digest("base64url");
+  const sessionSecret = createHash("sha256").update("independent test secret").digest("base64url");
+  const visits = [];
+  const handler = createCityMiniHandler({
+    webAccessEnabled:true,webOrigin:origin,webSessionSecret:sessionSecret,allowedUsers,
+    directAccessHash,directUserId:123,loadState:async id => {
+      visits.push(id);
+      return {view:{location:{id:"center",links:[]}},visitors:[]};
+    }
+  });
+  const legacyCookie = value(createAuth({directAccessHash,directUserId:123}).exchange(proof));
+  await serve(handler, async url => {
+    const headers = {Origin:origin,"Sec-Fetch-Site":"same-origin","Content-Type":"application/json"};
+    assert.equal((await fetch(url+"/city-web")).status,200);
+    assert.equal((await fetch(url+"/city-api",{headers:{Cookie:legacyCookie}})).status,401);
+    assert.equal((await fetch(url+"/city-api",{headers:{"x-telegram-init-data":signedTelegram()}})).status,401);
+    assert.equal((await fetch(url+"/city-web-pair-link",{method:"POST",headers:{...headers,"x-telegram-init-data":signedTelegram()}})).status,401);
+    assert.equal((await fetch(url+"/city-web-exchange",{method:"POST",headers,body:JSON.stringify({proof:"z".repeat(43)})})).status,401);
+    const result = await fetch(url+"/city-web-exchange",{method:"POST",headers,body:JSON.stringify({proof})});
+    assert.equal(result.status,200);
+    const cookie = value(result.headers.get("set-cookie"));
+    assert.equal((await fetch(url+"/city-api",{headers:{Cookie:cookie}})).status,200);
+    assert.deepEqual(visits,[123]);
+    assert.equal((await fetch(url+"/city-api",{headers:{Cookie:cookie,Origin:"https://other.example.test"}})).status,403);
+  });
+});

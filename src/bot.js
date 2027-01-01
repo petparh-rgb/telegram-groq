@@ -1028,8 +1028,21 @@ const groq = {
   },
 };
 
-const bot = new Bot(process.env.TELEGRAM_BOT_TOKEN);
+// Standalone browser mode keeps the existing world/player IDs and database
+// lease, but never initializes or contacts Telegram. The local Bot object only
+// registers the legacy handlers; transport is disabled before any request.
+const cityStandalone = process.env.CITY_WEB_STANDALONE === "true";
+const telegramToken = cityStandalone ? undefined : process.env.TELEGRAM_BOT_TOKEN;
+const citySessionSecret = process.env.CITY_WEB_SESSION_SECRET;
+if (cityStandalone && (process.env.CITY_WEB_ENABLED !== "true" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(citySessionSecret || "") ||
+    !/^[A-Za-z0-9_-]{43}$/.test(process.env.CITY_WEB_DIRECT_ACCESS_HASH || "") ||
+    !/^https:\/\/[^/]+\/?$/.test(process.env.CITY_WEB_ORIGIN || ""))) {
+  throw new Error("Standalone city requires HTTPS origin, independent session secret and direct access code hash");
+}
+const bot = new Bot(cityStandalone ? "0:standalone-disabled" : telegramToken);
 bot.api.config.use(async (prev, method, payload, signal) => {
+  if (cityStandalone) throw new Error("Telegram transport disabled in standalone city");
   if (/^(send|editMessage|deleteMessage|copyMessage|forwardMessage)/.test(method)) {
     assertChatLockActive();
   }
@@ -1669,7 +1682,7 @@ if (
     !(YANDEX_API_KEY && YANDEX_FOLDER_ID) &&
     !GIGACHAT_AUTH_KEY &&
     !AI_HORDE_CHAT_ENABLED) ||
-  !process.env.TELEGRAM_BOT_TOKEN
+  (!cityStandalone && !telegramToken)
 ) {
   throw new Error("Missing AI provider or Telegram environment variables");
 }
@@ -1737,6 +1750,7 @@ const phone = createPhoneSystem({
   onCallStateChanged:chatId=>syncCityFocus(chatId),
   resolveChatScope: (chatId) => getSharedWorldChatId(chatId, getSharedWorldScopeOptions()),
   bot,
+  telegramNotificationsEnabled: !cityStandalone,
   db,
   groq,
   getCharacter,
@@ -9677,9 +9691,9 @@ async function loadMiniPhone(chatId, recover = true) {
 async function runMiniPhoneAction(chatId,action,id){
   const ctx={
     chat:{id:chatId,type:"private"},from:{id:chatId},api:bot.api,
-    reply:(text,options)=>bot.api.sendMessage(chatId,text,options),
+    reply:cityStandalone ? async()=>({message_id:null}) : (text,options)=>bot.api.sendMessage(chatId,text,options),
     answerCallbackQuery:async()=>true,
-    editMessageText:(text,options)=>bot.api.sendMessage(chatId,text,options),
+    editMessageText:cityStandalone ? async()=>true : (text,options)=>bot.api.sendMessage(chatId,text,options),
   };
   let reason;
   const ok=await phone.runMiniAction(ctx,action,id,async()=>{
@@ -10007,7 +10021,7 @@ async function runMiniStoryMessage(chatId,id,lastId,message,resumeId=null,sofiaO
         },
         reply:async(value,options)=>{
           // Interactive invitations retain their real Telegram buttons.
-          if(options?.reply_markup)return bot.api.sendMessage(chatId,value,options);
+          if(options?.reply_markup&&!cityStandalone)return bot.api.sendMessage(chatId,value,options);
           notices.push(String(value));return null;
         }};
       const {invitation,blocked,warning}=await resolveMiniStoryTextInvitation({pendingTurn,
@@ -10298,7 +10312,7 @@ const cityRuntime=createCityRuntime({
 const operatorAdmins=parseOperatorAdmins(process.env.LIVING_WORLD_OPERATOR_ADMINS,ALLOWED_USERS);
 const operatorEnabled=process.env.LIVING_WORLD_OPERATOR_ENABLED==="true";
 const operatorHandler=createOperatorReadHandler({
-  botToken:process.env.TELEGRAM_BOT_TOKEN,allowedUsers:ALLOWED_USERS,
+  botToken:telegramToken,allowedUsers:ALLOWED_USERS,
   admins:operatorAdmins,
   enabled:operatorEnabled,isReady:()=>pollingReady,
   loadSnapshot:loadLivingWorldOperatorSnapshot,
@@ -10433,7 +10447,8 @@ const cityTextRuntime=createCityTextRuntime({db,loadRoster:worldId=>loadSchedule
     return {canAct:Array.isArray(relations),relations:Array.isArray(relations)?relations:[]};
   }});
 const cityMiniHandler = createCityMiniHandler({
-  botToken: process.env.TELEGRAM_BOT_TOKEN,
+  botToken: telegramToken,
+  webSessionSecret: cityStandalone ? citySessionSecret : undefined,
   webAccessEnabled: process.env.CITY_WEB_ENABLED === "true",
   directAccessHash: process.env.CITY_WEB_DIRECT_ACCESS_HASH,
   directUserId: SHARED_PLAYER_TELEGRAM_ID,
@@ -10541,7 +10556,7 @@ const stopApplication = () => {
   cityRuntime.stop();
   if (adminMaintenanceTimer) clearInterval(adminMaintenanceTimer);
   healthServer.close();
-  if (bot.isRunning()) bot.stop();
+  if (!cityStandalone && typeof bot.isRunning === "function" && bot.isRunning()) bot.stop();
 };
 process.once("SIGINT", stopApplication);
 process.once("SIGTERM", stopApplication);
@@ -10579,7 +10594,7 @@ function logPollingError(error) {
 const cityWebOnly = process.env.CITY_WEB_ONLY === "true";
 function activateCityRuntime() {
         pollingReady = true;
-        console.log("City runtime ready", { miniAppAdultDefault: process.env.MINI_APP_ADULT_DEFAULT_ENABLED === "true" });
+        console.log("City runtime ready", { standalone: cityStandalone, miniAppAdultDefault: process.env.MINI_APP_ADULT_DEFAULT_ENABLED === "true" });
         void initializeCityClock(SHARED_PLAYER_TELEGRAM_ID)
           .catch(error => logSafeError("City clock activation failed", error))
           .then(()=>withChatLock(SHARED_PLAYER_TELEGRAM_ID,()=>syncCityFocus(SHARED_PLAYER_TELEGRAM_ID)))
@@ -10596,11 +10611,11 @@ function activateCityRuntime() {
           });
 }
 withTelegramPollingLock("__telegram_polling_singleton__", async () => {
-  console.log("Telegram polling lock acquired; starting the single active poller");
+  console.log(cityStandalone ? "City singleton lease acquired; standalone web runtime" : "Telegram polling lock acquired; starting the single active poller");
   try {
-    if (cityWebOnly) {
+    if (cityStandalone || cityWebOnly) {
       if (process.env.CITY_WEB_ENABLED !== "true") throw new Error("Web-only mode requires CITY_WEB_ENABLED");
-      await bot.init();
+      if (!cityStandalone) await bot.init();
       activateCityRuntime();
       await new Promise(resolve => {
         process.once("SIGINT", resolve);

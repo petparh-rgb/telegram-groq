@@ -5,7 +5,7 @@ Telegram bot for interactive stories with AI characters, persistent story histor
 ## Requirements
 
 - Node.js 20 (minimum supported by the project: 18.17).
-- A Telegram bot token from [@BotFather](https://t.me/BotFather).
+- A Telegram bot token from [@BotFather](https://t.me/BotFather) when using Telegram; standalone web mode does not need one.
 - A Supabase project with the tables and storage bucket used by the application.
 - At least one supported AI provider API key.
 
@@ -15,7 +15,12 @@ Set these in Railway or your local environment. Never commit real values to Git.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | Yes | Telegram Bot API token. |
+| `TELEGRAM_BOT_TOKEN` | Telegram mode only | Telegram Bot API token. |
+| `CITY_WEB_STANDALONE` | Optional | Set true to run the city without Telegram transport. |
+| `CITY_WEB_ENABLED` | Standalone mode | Must be true for standalone web access. |
+| `CITY_WEB_ORIGIN` | Standalone mode | Existing HTTPS browser origin. |
+| `CITY_WEB_SESSION_SECRET` | Standalone mode | Independent 32-byte random secret encoded as Base64URL (43 characters). Do not share or commit. |
+| `CITY_WEB_DIRECT_ACCESS_HASH` | Standalone mode | Existing SHA-256 digest of the private city access code, Base64URL. Keep the existing hash. |
 | `SUPABASE_URL` | Yes | Supabase project URL. |
 | `SUPABASE_SECRET_KEY` | Yes | Server-side Supabase secret/service-role key. Keep private; never use in a browser. |
 | `GROQ_API_KEY` | One provider required | Primary AI provider. |
@@ -40,6 +45,8 @@ The AI provider order is Groq, AI Horde (only when `AI_HORDE_CHAT_ENABLED=true` 
 ## Access control
 
 The bot is restricted in `src/bot.js` by the `ALLOWED_USERS` set. Only Telegram user IDs listed there can interact with it. Add or remove IDs deliberately; do not replace this with a username check.
+
+Standalone mode preserves the existing canonical player identity, Supabase rows and singleton lease. Old browser sessions must sign in again using the existing access code. Telegram Mini App authentication and notifications are disabled in this mode. To switch back, disable `CITY_WEB_STANDALONE` and retain the prior Telegram configuration. Do not start a second world worker with a different lease.
 
 ## Run locally
 
