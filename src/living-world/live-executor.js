@@ -1,3 +1,4 @@
+import {isVictoriaHouseholdResident} from "../city-victoria-household.js";
 import {recordNewYearArrival} from "./new-year-attendance.js";
 import {cityHolidayOuting} from "../city-holiday-season.js";
 import {retainEngagedResidentPosts} from "../city-social.js";
@@ -252,7 +253,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const hour=new Date(cityMs).getUTCHours();
    if(isSofiaSharedHomeResident(profile)&&hour>=20&&hour<22)continue;
    const update=advanceResidentHomeRest({person:people[id],home:profile.cityAddresses?.home,world,worldId,actorId:id,
-    routine:meetingRoutine(profile,cityMs),realMs,cityMs,requireSharedHouseEntry:expandedZones&&isSofiaSharedHomeResident(profile)});
+    routine:meetingRoutine(profile,cityMs),realMs,cityMs,requireSharedHouseEntry:expandedZones&&(isSofiaSharedHomeResident(profile)||isVictoriaHouseholdResident(profile)&&profile.cityAddresses?.home?.unitId==="home")});
    if(update!==people[id]){people[id]=update;restChanged=true;}
   }
  }
@@ -263,7 +264,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    if(!actorAllowed(id)||processedActors.has(id)||hotelRoomOccupant(world,id)||people[id]?.living_world_vacation_id||people[id]?.living_world_vacation_rest_until>cityMs)continue;
    const routine=meetingRoutine(profile,cityMs);
    const sofiaHomeReturn=expandedZones&&id===citySofiaId&&routine?.plannedHomeRest===true;
-   if(onlyAppointmentDepart&&!routine?.meetingId&&!routine?.outingId&&!routine?.cityHoliday&&!sofiaHomeReturn)continue;
+   const victoriaHomeReturn=expandedZones&&isVictoriaHouseholdResident(profile)&&profile.cityAddresses?.home?.unitId==="home"&&routine?.plannedHomeRest===true;
+   if(onlyAppointmentDepart&&!routine?.meetingId&&!routine?.outingId&&!routine?.cityHoliday&&!sofiaHomeReturn&&!victoriaHomeReturn)continue;
    if(people[id]?.living_world_trip_id||people[id]?.living_world_home_rest)continue;
    if(expandedZones&&id===citySofiaId&&!participationStoryId&&routine?.cityHoliday!=="new-year"){
     if(!routine?.meetingId&&isSofiaAvailableAfterApproach(people[id],realMs))continue;
@@ -289,7 +291,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
     if(origin&&(!origin.recoveredOrigin||origin.sharedHomeReturnRecovery)){
      const path=householdRoute(origin.locationId,household.locationId,cityMs);
      const arrival=path.length>1&&householdRoomObjective(profile,world,cityMs+(path.length-1)*5*60000);
-     if(arrival?.locationId===household.locationId)candidates.push({id,observed:origin,householdPath:path,sofiaHomeReturn,priority:sofiaHomeReturn||routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
+     if(arrival?.locationId===household.locationId)candidates.push({id,observed:origin,householdPath:path,sofiaHomeReturn,priority:sofiaHomeReturn||victoriaHomeReturn||routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
      // The co-resident stays in the room until a real next route is available.
      continue;
     }
@@ -348,7 +350,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
       (arrivalRoutine.scheduledZoneId||arrivalRoutine.locationId)!==plan.goal?.destinationId||
       arrivalRoutine.activity!==routine.activity||arrivalRoutine.meetingId!==routine.meetingId||arrivalRoutine.needKind!==routine.needKind)continue;
    const moved=applyWorldDecision(s,{...plan.action,id:"depart",worldId,actorId:id,revision:0},cityMs);
-   if(moved.ok)candidates.push({id,observed,moved,sofiaHomeReturn,needKind:routine.needKind,leisureDestinationId:routine.activity==="Свободное время"&&!routine.meetingId?plan.goal.destinationId:null,priority:sofiaHomeReturn||routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
+   if(moved.ok)candidates.push({id,observed,moved,sofiaHomeReturn,needKind:routine.needKind,leisureDestinationId:routine.activity==="Свободное время"&&!routine.meetingId?plan.goal.destinationId:null,priority:sofiaHomeReturn||victoriaHomeReturn||routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
   }
   const spokenFirst=new Set(candidates.filter(({id})=>spokenOutingObjective(world,worldId,id,cityMs)).map(({id})=>id));
   const appointmentFirst=new Set(candidates.filter(({id})=>meetingRoutine(profiles.get(id),cityMs)?.meetingId).map(({id})=>id));

@@ -1,3 +1,4 @@
+import {isVictoriaHouseholdResident} from "./city-victoria-household.js";
 import {projectQuietPresenceActivity} from "./city-quiet-presence.js";
 import { getCityLocation, isSharedHomeLocation, isStripClubArea, isStripClubOpen } from "./city-navigation.js";
 import { getCityVisitors } from "./city-routines.js";
@@ -72,7 +73,7 @@ export function buildCityMeeting({ character, locationId, expectedLocationId, no
       (initiatedByCharacter?"София первой обращается к Максу. Слова выбирает сама. Макс ещё не ответил.":"Макс хочет поговорить с Софией; она может ответить или продолжить свои дела.")+
       " Обычный разговор дома в одной комнате. Учитывай память и отношения. Не приписывай Максу действий, слов или чувств."};
   }
-  if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome || scheduledSharedHome)){
+  if(isSharedHomeLocation(location.id) && (location.id==="home" || confirmedSharedHome || scheduledSharedHome) && !(isVictoriaHouseholdResident(character)&&samePrivateRoom)){
     if((!confirmedSharedHome&&!scheduledSharedHome)||initiatedByCharacter||String(character.name||"").trim().toLocaleLowerCase("ru-RU")!=="софия"||!/^\d{1,3}$/.test(String(character.age).trim())||Number(character.age)<18||Number(character.age)>120)return null;
     const room=location.id==="home" ? getCityLocation("homehall") : location;
     return {characterId:String(character.id),title:SOFIA_HOME_TITLE,homeInvitation:true,

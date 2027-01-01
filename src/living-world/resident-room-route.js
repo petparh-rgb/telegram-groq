@@ -1,3 +1,4 @@
+import {isVictoriaHouseholdResident} from "../city-victoria-household.js";
 import {bankBetrayalField,bankCaseSofiaSeparation} from "./bank-betrayal-case.js";
 import {showerActivity,showerRoom} from "../city-shower-scene.js";
 import {getCityLocation,validateCityMove} from "../city-navigation.js";
@@ -50,6 +51,10 @@ const supported=id=>homeOriginRooms.has(id)||id==="residential";
 export function householdRoomObjective(profile,world,cityMs){
   if(profile?.id===citySofiaId&&bankCaseSofiaSeparation(world,world?.[bankBetrayalField]?.worldId,cityMs))return null;
   const date=new Date(cityMs);
+  // Victoria returns through the existing common hall; Sofia-specific morning and bathroom routines stay unchanged.
+  if(isVictoriaHouseholdResident(profile)&&profile.cityAddresses?.home?.unitId==="home"){
+    return getCityRoutine(profile,date)?.plannedHomeRest===true?{locationId:"homehall",activity:"Вернулась домой",eveningReturn:true}:null;
+  }
   const morning=isSofiaHomeMorning(profile,date);
   const returning=!morning&&isSofiaSharedHomeResident(profile)&&getCityRoutine(profile,date)?.plannedHomeRest===true;
   if(!morning&&!returning)return null;

@@ -1,3 +1,4 @@
+import {isVictoriaHouseholdResident} from "./city-victoria-household.js";
 import {bankBetrayalField,bankCaseSofiaSeparation} from "./living-world/bank-betrayal-case.js";
 import {currentPlacePhrase,currentPlaceInstruction} from "./city-dialogue-location.js";
 import { readConfirmedPrivatePosition } from "./city-private-position.js";
@@ -32,7 +33,7 @@ function scheduledSharedHome(row, character, now) {
   return !separatedHome(row,now)&&isSofiaHomeMorning(character, cityTimeAt(readCityClock(row?.world_state?.city_clock), now.getTime()));
 }
 export function confirmedSharedHome(row, character, now = new Date()) {
-  if (!isSofia(character)||separatedHome(row,now)) return false;
+  if ((!isSofia(character)&&!isVictoriaHouseholdResident(character))||(isSofia(character)&&separatedHome(row,now))) return false;
   const person = row?.world_state?.per_character?.[String(character.id)];
   if (person?.public_location_id || person?.living_world_trip_id || person?.living_world_vacation_id) return false;
   const room = readConfirmedPrivatePosition(person, now);

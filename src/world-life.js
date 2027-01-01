@@ -1,3 +1,4 @@
+import {cityVictoriaHouseholdId} from "./city-victoria-household.js";
 import {preserveOwnerStoryLedgers} from "./living-world/novolend-season.js";
 import {bankCaseSofiaSeparation,formatBankCaseSofiaContext} from "./living-world/bank-betrayal-case.js";
 import {formatOwnSofiaRelationshipTrial,readSofiaRelationshipTrial} from "./living-world/sofia-relationship-trial.js";
@@ -1362,7 +1363,7 @@ export function createWorldLifeSystem({
         const preserveMorning=id===morningSofiaId&&!explicitMorningScene;
         const preservePublicRoom=process.env.LIVING_WORLD_EXPANDED_ZONES_ENABLED==="true"&&
           isOrdinaryPublicRoomChange(previous?.public_location_id,update?.public_location_id);
-        const preserveSofiaPosition=id===citySofiaId&&!update?.public_location_id&&!update?.private_zone_id&&hasCommittedSofiaPosition(previous);
+        const preserveSofiaPosition=(id===citySofiaId||id===cityVictoriaHouseholdId&&previous?.private_zone_id?.startsWith("home"))&&!update?.public_location_id&&!update?.private_zone_id&&hasCommittedSofiaPosition(previous);
         const options = { occupied: occupiedSet.has(id)||routedIds.has(id)||preserveMorning||preservePublicRoom||preserveSofiaPosition };
         const publicPosition=mergeResidentPublicPosition(previous,update,simulatedAt,options);
         const privatePosition=mergeResidentPrivatePosition(previous,update,simulatedAt,options);
