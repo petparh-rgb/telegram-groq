@@ -209,8 +209,8 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
   const travel=ordinaryHousehold?(trip.householdPath.length-1)*5*60000:privateExit?(trip.privateExitPath.length-1)*5*60000:5*60000;
   if(cityMs<trip.departCityMs+travel||realMs<=trip.departRealMs)continue;
   if(ordinaryHousehold){
-   if(!validHouseholdRoute(trip.householdPath,trip.fromId,trip.toId,trip.departCityMs)||
-      !validHouseholdRoute(trip.householdPath,trip.fromId,trip.toId,cityMs)){cancel(id,trip,p,"route_unavailable");continue;}
+   if(!validHouseholdRoute(trip.householdPath,trip.fromId,trip.toId,trip.departCityMs,profile)||
+      !validHouseholdRoute(trip.householdPath,trip.fromId,trip.toId,cityMs,profile)){cancel(id,trip,p,"route_unavailable");continue;}
    const {living_world_trip_id,...rest}=p,location=getCityLocation(trip.toId);
    people[id]={...rest,location:location.name,current_activity:currentHousehold?.locationId===location.id?currentHousehold.activity:"Прибытие: "+location.name,
     public_location_id:null,public_location_at:null,public_movement:null,private_zone_id:location.id,private_zone_at:nowIso,
@@ -253,7 +253,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
    const hour=new Date(cityMs).getUTCHours();
    if(isSofiaSharedHomeResident(profile)&&hour>=20&&hour<22)continue;
    const update=advanceResidentHomeRest({person:people[id],home:profile.cityAddresses?.home,world,worldId,actorId:id,
-    routine:meetingRoutine(profile,cityMs),realMs,cityMs,requireSharedHouseEntry:expandedZones&&(isSofiaSharedHomeResident(profile)||isVictoriaHouseholdResident(profile)&&profile.cityAddresses?.home?.unitId==="home")});
+    routine:meetingRoutine(profile,cityMs),realMs,cityMs,requireSharedHouseEntry:expandedZones&&(isSofiaSharedHomeResident(profile)||isVictoriaHouseholdResident(profile)&&profile.cityAddresses?.home?.unitId==="home"),requireBedroom:expandedZones&&isVictoriaHouseholdResident(profile)&&profile.cityAddresses?.home?.unitId==="home"});
    if(update!==people[id]){people[id]=update;restChanged=true;}
   }
  }
@@ -289,7 +289,7 @@ export function advanceLivePublicMovement({worldId,world,roster,cityMs,realMs,la
     const origin=householdRoomOrigin(people[id],realMs)||(observed?.locationId==="residential"?observed:null)||
       (sofiaHomeReturn?readSofiaHomeReturnRecovery(profile,people[id],realMs):null);
     if(origin&&(!origin.recoveredOrigin||origin.sharedHomeReturnRecovery)){
-     const path=householdRoute(origin.locationId,household.locationId,cityMs);
+     const path=householdRoute(origin.locationId,household.locationId,cityMs,profile);
      const arrival=path.length>1&&householdRoomObjective(profile,world,cityMs+(path.length-1)*5*60000);
      if(arrival?.locationId===household.locationId)candidates.push({id,observed:origin,householdPath:path,sofiaHomeReturn,priority:sofiaHomeReturn||victoriaHomeReturn||routine?.hotelAppointment?-1:Date.parse(people[id]?.living_world_last_move_at||"")||0});
      // The co-resident stays in the room until a real next route is available.

@@ -31,19 +31,19 @@ export function readHomeEgressAnchor(person,home,realMs){
 // Home rest is a private state transition, not an NPC teleport or a new map
 // room. At a shared home require its existing observation; elsewhere require a
 // committed arrival or public anchor in the residential district, not a seed.
-export function advanceResidentHomeRest({person,home,world,worldId,actorId,routine,realMs,cityMs,requireSharedHouseEntry=false}={}){
+export function advanceResidentHomeRest({person,home,world,worldId,actorId,routine,realMs,cityMs,requireSharedHouseEntry=false,requireBedroom=false}={}){
  if(!person||!validHome(home)||!finite(realMs)||!finite(cityMs)||person.living_world_trip_id||person.living_world_vacation_id)return person;
  const rest=person.living_world_home_rest;
  const homeTime=routine?.plannedHomeRest===true&&routine.homeUnitId===home.unitId;
  if(rest){
-  if(rest.unitId===home.unitId&&homeTime)return person;
+  if(rest.unitId===home.unitId&&homeTime&&(!requireBedroom||person.private_zone_id==="homebedroom"))return person;
   const {living_world_home_rest,...awake}=person;
   if(isSharedHomeLocation(person.private_zone_id)||person.shared_home_at)return {...awake,current_activity:"Просыпается"};
   return {...awake,public_location_id:null,public_location_at:null,public_movement:null,
    current_activity:"Собирается выйти из дома",living_world_home_egress:rest.unitId===home.unitId?
      {unitId:home.unitId,entranceId:"residential",leftAt:new Date(realMs).toISOString()}:null};
  }
- if(!homeTime)return person;
+ if(!homeTime||requireBedroom&&person.private_zone_id!=="homebedroom")return person;
  const shared=home.unitId==="home"&&(
    isSharedHomeLocation(person.private_zone_id)&&date(person.private_zone_at)<=realMs&&realMs-date(person.private_zone_at)<=120*M||
    date(person.shared_home_at)<=realMs&&realMs-date(person.shared_home_at)<=120*M);

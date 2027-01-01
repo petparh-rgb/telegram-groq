@@ -2641,8 +2641,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         const present=(data.characters||[]).filter(person=>person.observedLocation?.locationId===loc.id);
         if(present.length)add(panel,"p","По последним отметкам здесь: "+present.map(person=>person.name).join(", "),"muted");
       }
-      const resident = (data.characters||[]).find(person=>person.sharedHomePresence && !data.visitors.some(visitor=>visitor.characterId===person.characterId));
-      if(resident){
+      for(const resident of (data.characters||[]).filter(person=>person.sharedHomePresence && !data.visitors.some(visitor=>visitor.characterId===person.characterId))){
         const row=add(panel,"div","","location-person");
         row.append(portraitThumbnail(resident));
         const details=add(row,"div","");
@@ -2650,7 +2649,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         add(details,"small",homePresenceLabel(resident));
         const profile=add(row,"button","Профиль","secondary");
         profile.addEventListener("click",()=>showCharacterProfile(resident.characterId));
-        if(!data.paused&&!data.cityTime?.pending){const talk=add(row,"button","Позвать Софию");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
+        if(resident.characterId===sofiaId&&!data.paused&&!data.cityTime?.pending){const talk=add(row,"button","Позвать Софию");talk.disabled=busy;talk.addEventListener("click",()=>meet(resident.characterId));}
       }
       const offer=data.initiative,offerVisitor=confirmedCast().find(v=>v.characterId===offer?.characterId);
       const offerKey=offer?data.currentId+":"+offer.characterId+":"+offer.offerId:"";

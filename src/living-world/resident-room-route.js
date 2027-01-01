@@ -51,9 +51,9 @@ const supported=id=>homeOriginRooms.has(id)||id==="residential";
 export function householdRoomObjective(profile,world,cityMs){
   if(profile?.id===citySofiaId&&bankCaseSofiaSeparation(world,world?.[bankBetrayalField]?.worldId,cityMs))return null;
   const date=new Date(cityMs);
-  // Victoria returns through the existing common hall; Sofia-specific morning and bathroom routines stay unchanged.
+  // Victoria has a private nighttime bedroom destination; Sofia-specific routines stay unchanged.
   if(isVictoriaHouseholdResident(profile)&&profile.cityAddresses?.home?.unitId==="home"){
-    return getCityRoutine(profile,date)?.plannedHomeRest===true?{locationId:"homehall",activity:"Вернулась домой",eveningReturn:true}:null;
+    return getCityRoutine(profile,date)?.plannedHomeRest===true?{locationId:"homebedroom",activity:"Возвращается в спальню отдыхать",eveningReturn:true}:null;
   }
   const morning=isSofiaHomeMorning(profile,date);
   const returning=!morning&&isSofiaSharedHomeResident(profile)&&getCityRoutine(profile,date)?.plannedHomeRest===true;
@@ -96,14 +96,14 @@ export function readSofiaHomeReturnRecovery(profile,person,realMs){
     ?{locationId:"residential",observedAt:point.observedAt,recoveredOrigin:true,sharedHomeReturnRecovery:true}:null;
 }
 
-export function hasCommittedSofiaPosition(person){
+export function hasCommittedSofiaPosition(person,allowBedroom=false){
   const point=person?.living_world_last_public_position;
   const lastMove=Date.parse(person?.living_world_last_move_at||"");
   const date=value=>Date.parse(value||"");
   return Number.isFinite(lastMove)&&Boolean(
     person.public_location_id&&person.public_location_id===point?.locationId&&
       person.public_location_at===point.observedAt&&date(point.observedAt)>=lastMove||
-    isSharedCommonRoom(person.private_zone_id)&&person.private_zone_id===person.city_npc_home_arrival?.locationId&&
+    (isSharedCommonRoom(person.private_zone_id)||allowBedroom&&person.private_zone_id==="homebedroom")&&person.private_zone_id===person.city_npc_home_arrival?.locationId&&
       person.private_zone_at===person.city_npc_home_arrival.at&&date(person.private_zone_at)>=lastMove);
 }
 export function householdRoomOrigin(person,realMs){
@@ -115,18 +115,19 @@ export function householdRoomOrigin(person,realMs){
   return Number.isFinite(ms)&&realMs>=ms&&realMs-ms<=2*H?{locationId:id,observedAt:at}:null;
 }
 
-export function householdRoute(from,to,cityMs){
+export function householdRoute(from,to,cityMs,profile){
   if(!supported(from)||from===to||!Number.isSafeInteger(cityMs))return [];
   const path=from==="home"?[from,to]:[from,"home",to];
-  return validHouseholdRoute(path,from,to,cityMs)?path:[];
+  return validHouseholdRoute(path,from,to,cityMs,profile)?path:[];
 }
 
-export function validHouseholdRoute(path,from,to,cityMs){
+export function validHouseholdRoute(path,from,to,cityMs,profile){
   // Only from inside Sofia's own home at the scheduled bathroom times.
   const date=new Date(cityMs), hour=date.getUTCHours(), minute=date.getUTCMinutes();
   const bathroom=to==="homebathroom"&&homeOriginRooms.has(from)&&
     (hour===6&&minute>=5&&minute<55||hour===8&&minute>=15&&minute<40);
-  return Array.isArray(path)&&supported(from)&&(isSharedCommonRoom(to)||bathroom)&&from!==to&&
+  const bedroom=to==="homebedroom"&&isVictoriaHouseholdResident(profile)&&profile.cityAddresses?.home?.unitId==="home";
+  return Array.isArray(path)&&supported(from)&&(isSharedCommonRoom(to)||bathroom||bedroom)&&from!==to&&
     path[0]===from&&path.at(-1)===to&&(from==="home"?path.length===2:path.length===3&&path[1]==="home")&&
     path.slice(1).every((id,i)=>Boolean(validateCityMove(path[i],id,new Date(cityMs))));
 }
