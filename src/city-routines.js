@@ -1,5 +1,6 @@
 import { compactRoutineForecast } from "./world-background-priority.js";
 import { isSofiaHomeMorning } from "./shared-home-presence.js";
+import {isVictoriaHouseholdResident} from "./city-victoria-household.js";
 import { formatCityClock, getCityLocation, isStripClubArea, isStripClubOpen, cityPlaceIdentity } from "./city-navigation.js";
 import { CITY_ZONE_GROUPS } from "./city-zones.js";
 import { citySofiaId } from "./city-sofia-wardrobe.js";
@@ -190,6 +191,14 @@ function baseCityRoutine(character, now = new Date()) {
   if(isCityNewYearParty(now)&&eligibleNightClubVisitor(character))
     return {characterId:String(character.id),name:String(character.name),locationId:"nightclub",scheduledZoneId:"clubdance",
       activity:CITY_NEW_YEAR_ACTIVITY,cityHoliday:"new-year"};
+  if (isVictoriaHouseholdResident(character)) {
+    const day=now.getUTCDay(), hour=now.getUTCHours()+now.getUTCMinutes()/60;
+    const person={characterId:String(character.id),name:String(character.name)};
+    if(day===3&&hour>=13&&hour<15)return {...person,locationId:"mall",activity:"Личные покупки"};
+    if(day===6&&hour>=14&&hour<16)return {...person,locationId:"park",activity:"Прогулка"};
+    if(hour>=23||hour<6)return {...person,locationId:"residential",activity:"Свободное время",plannedHomeRest:true,homeUnitId:"home"};
+    return {...person,locationId:"home",activity:"Дома по расписанию"};
+  }
   if (isStripClubStaff(character)) return registeredRoutine(character, now);
   if (isSofiaHomeMorning(character, now)) {
     return { characterId: String(character.id), name: String(character.name), locationId: "home", activity: "Дома по расписанию" };
@@ -252,6 +261,7 @@ export const isSofiaSharedHomeResident = character => normalize(character?.name)
 
 function unmanagedCityRoutine(character, now = new Date()) {
   const base=baseCityRoutine(character,now),addresses=character?.cityAddresses;
+  if(isVictoriaHouseholdResident(character))return base;
   if(!addresses)return base;
   const hour=now.getUTCHours(), night=isSofiaSharedHomeResident(character)?isSofiaEveningReturnWindow(now):hour>=23||hour<6;
   // A registered night shift or a planned outing wins. Sleep is a private
