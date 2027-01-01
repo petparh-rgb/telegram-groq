@@ -2641,7 +2641,8 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         const present=(data.characters||[]).filter(person=>person.observedLocation?.locationId===loc.id);
         if(present.length)add(panel,"p","По последним отметкам здесь: "+present.map(person=>person.name).join(", "),"muted");
       }
-      for(const resident of (data.characters||[]).filter(person=>person.sharedHomePresence && !data.visitors.some(visitor=>visitor.characterId===person.characterId))){
+      const homeResidents=(data.characters||[]).filter(person=>person.sharedHomePresence && !data.visitors.some(visitor=>visitor.characterId===person.characterId));
+      for(const resident of homeResidents){
         const row=add(panel,"div","","location-person");
         row.append(portraitThumbnail(resident));
         const details=add(row,"div","");
@@ -2694,7 +2695,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
           button.addEventListener("click",()=>joinNearbyScene(id));
         }
       }
-      if(!resident&&!data.sceneJoinCandidates?.length)add(panel,"p",loc.private?(data.visitors.length?"Персонажи рядом · можно начать разговор":"Нет подтверждённых персонажей рядом.") :data.visitors.length?(venueArt.has(loc.id)?"Доступны для разговора":"Доступные встречи: позиции и прогнозы"):"Сейчас нет доступных встреч","muted");
+      if(!homeResidents.length&&!data.sceneJoinCandidates?.length)add(panel,"p",loc.private?(data.visitors.length?"Персонажи рядом · можно начать разговор":"Нет подтверждённых персонажей рядом.") :data.visitors.length?(venueArt.has(loc.id)?"Доступны для разговора":"Доступные встречи: позиции и прогнозы"):"Сейчас нет доступных встреч","muted");
       for(const visitor of data.visitors){
         const row=add(panel,"div","","person");
         const profile=(data.characters||[]).find(person=>person.characterId===visitor.characterId)||{name:visitor.name};
