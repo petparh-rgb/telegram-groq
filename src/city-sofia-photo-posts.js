@@ -131,6 +131,8 @@ const photos=Object.freeze({
     "victoria-young2":locationPhoto(true,"home","Виктория молодая 2","20 лет. Молодое лицо.","victoria-young2",["home"],"v2-victoria"),
     "victoria-liza1":locationPhoto(true,"home","Виктория Лиза 1","Лицо Лизы Василенко.","victoria-liza1",["home"],"v2-victoria"),
     "victoria-liza2":locationPhoto(true,"home","Виктория Лиза 2","Похожа на Лизу.","victoria-liza2",["home"],"v2-victoria"),
+    "victoria-smile":locationPhoto(true,"home","Виктория улыбка","Улыбается тепло.","victoria-smile",["home"],"v2-victoria"),
+    "victoria-thoughtful":locationPhoto(true,"home","Виктория задумчивая","Смотрит в сторону.","victoria-thoughtful",["home"],"v2-victoria"),
     
     "sofia-shower":locationPhoto(true,"home","В душе","Мокрая.","sofia-shower",["home","shower"],"v2-shower"),
     "sofia-bath":locationPhoto(true,"home","В ванной","Пена.","sofia-bath",["home","bath"],"v2-bath"),
