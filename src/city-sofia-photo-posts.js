@@ -137,6 +137,8 @@ const photos=Object.freeze({
     "victoria-sofia-bed":locationPhoto(true,"home","Виктория София","С Софией на кровати.","victoria-sofia-bed",["home","homebedroom"],"v2-victoria"),
     "victoria-shower":locationPhoto(true,"home","Виктория душ","В душе. В полотенце.","victoria-shower",["home","homebath"],"v2-victoria"),
     "victoria-kitchen":locationPhoto(true,"home","Виктория кухня","На кухне. Готовит.","victoria-kitchen",["home","homekitchen"],"v2-victoria"),
+    "victoria-normal1":locationPhoto(true,"home","Виктория нормальная 1","Нейтральное выражение.","victoria-normal1",["home"],"v2-victoria"),
+    "victoria-normal2":locationPhoto(true,"home","Виктория нормальная 2","Спокойная. Лёгкая улыбка.","victoria-normal2",["home"],"v2-victoria"),
     
     "sofia-shower":locationPhoto(true,"home","В душе","Мокрая.","sofia-shower",["home","shower"],"v2-shower"),
     "sofia-bath":locationPhoto(true,"home","В ванной","Пена.","sofia-bath",["home","bath"],"v2-bath"),
