@@ -573,6 +573,7 @@ export function createCityMiniHandler({ botToken, allowedUsers, loadState, moveS
           payload={id,turnId:body.turnId,listingId:body.listingId};
 
         if(action==="resume_npc"&&typeof id==="string"&&meetingId.test(id)&&typeof locationId==="string"&&getCityLocation(locationId))payload={id,locationId};
+        if(action==="home_family"&&typeof locationId==="string"&&isSharedHomeLocation(locationId))payload={locationId};
         if(action==="set_adult_mode"&&typeof id==="string"&&meetingId.test(id)&&typeof adultMode==="boolean")payload={id,adultMode};
         if(action==="join_encounter"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId))payload={encounterId,...(acceptInvitation===true?{acceptInvitation:true}:{})};
         if(action==="advance_observation"&&typeof encounterId==="string"&&/^[a-f0-9]{32}$/u.test(encounterId)&&

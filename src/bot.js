@@ -54,6 +54,7 @@ import {buildSofiaAffectionTurnContext,keepSofiaReplyTender,pickSofiaAffectionRe
 import {loadSofiaVocabularyContext} from "./sofia-vocabulary-memory.js";
 import { NATURAL_CHARACTER_DIALOGUE } from "./character-dialogue-style.js";
 import { isSofiaHomeMorning, ownLocationReply, sharedHomePresence } from "./shared-home-presence.js";
+import {cityVictoriaHouseholdId,cityVictoriaHouseholdWorldId} from "./city-victoria-household.js";
 import { formatPhoneResidentRelationships, readPhoneTrialRelationshipBlock } from "./phone-resident-relationships.js";
 import { advanceObservedEncounter, confirmedSofiaPhoneReply, findSofiaEncounter, projectSofiaEncounterParticipation, projectSofiaEncounterWitness, projectSofiaPrivateEncounters, sofiaPhoneOpenings } from "./sofia-private-encounters.js";
 import { cityGroupRoster, createCityGroupFrames, generateCityGroupFrame } from "./city-group-frames.js";
@@ -9922,6 +9923,34 @@ async function runMiniStoryAction(chatId, action, payload) {
       return {ok:true,message:incomplete?"История завершена. Сообщения сохранены, но часть долговременной памяти не обновилась.":"История завершена и сохранена."};
     }
     if(activeId)return {ok:false,message:"Сначала заверши активную историю. Она не будет заменена автоматически."};
+    if(action==="home_family")return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
+      const reject={ok:false,message:"Общий семейный разговор сейчас недоступен. Проверь, что София и Виктория могут быть дома, и обнови карту."};
+      if(String(worldId)!==cityVictoriaHouseholdWorldId||!ALLOWED_USERS.has(Number(chatId))||
+         await miniStoryBlockReason(chatId)||await getStoredActiveStoryId(chatId))return reject;
+      const view=await cityNavigation.view(chatId);
+      if(view.location.id!==payload.locationId||!isSharedHomeLocation(view.location.id))return reject;
+      const clockRow=await readCityClockState(worldId),world=clockRow?.world_state;
+      if(!world||cityClockPending(world))return reject;
+      const now=new Date(),cityNow=cityTimeAt(readCityClock(world.city_clock),now.getTime());
+      const roster=await loadScheduledCityResidents(worldId);
+      const characters=[citySofiaId,cityVictoriaHouseholdId].map(id=>roster.find(person=>String(person.id)===id));
+      if(characters.some(person=>!person||!isAdult(person)||residentIsVacationing(world,person.id)||
+        isLiveResidentInTransit(world,person.id)))return reject;
+      const visitors=cityVisitorsWithPresence(roster,view.location.id,clockRow,cityNow,now);
+      const meetings=characters.map(character=>{
+        const visitor=visitors.find(person=>person.characterId===String(character.id));
+        const homePresence=sharedHomePresence(clockRow,character,now);
+        return buildCityMeeting({character,locationId:view.location.id,expectedLocationId:payload.locationId,now:cityNow,
+          presence:visitor||null,confirmedSharedHome:homePresence==="confirmed",scheduledSharedHome:homePresence==="scheduled"&&!visitor});
+      });
+      if(meetings.some(meeting=>!meeting))return reject;
+      return createMiniStory(chatId,worldId,{title:"Семейный разговор — София и Виктория",
+        scene:"Локация: "+view.location.name+". Макс хочет начать общий домашний разговор с Софией и Викторией. "+
+          meetings.map(meeting=>meeting.scene).join(" ")+" Это одна семейная сцена, а не два отдельных разговора. "+
+          "Каждая самостоятельно отвечает от своего лица и может принять приглашение, подойти, попросить подождать или отказаться. "+
+          "Не утверждай, что обе уже в комнате, если это не подтверждено. Макс сам выбирает свои слова и действия."},
+        characters,{adultMode:false,mode:"group"});
+    }));
     if(action==="resume_npc")return sharedWorldChatLock("city:"+worldId,()=>withChatLock("world-state:"+String(worldId),async()=>{
       const unavailable={ok:false,message:"Собеседник уже не здесь. Первая реплика сохранена в историях."};
       if(!cityOpeningRoom(payload.locationId)||await miniStoryBlockReason(chatId))return unavailable;
