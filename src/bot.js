@@ -137,7 +137,7 @@ import { buildPhoneStoryContinuationPrompt, buildPhoneStoryExtractionMessages, b
 import { buildNarrationProfanityContext, buildProfanityContext, hasSofiaStrongVoice } from "./profanity.js";
 import { buildRelationshipSettingsContext, buildWorldSimulationRelationshipContext, getDefaultRelationshipContext, getSofiaInteractionMode } from "./relationship-defaults.js";
 import { buildCharacterInitiativeRules, getDefaultCharacterPersonaContext } from "./character-defaults.js";
-import { buildConversationContinuityRules, buildStoryFollowUpContext } from "./conversation-continuity.js";
+import { buildConversationContinuityRules, buildStoryFollowUpContext, buildOrdinaryConversationContinuityRules } from "./conversation-continuity.js";
 import { hasCorruptedUnicode, getStoryOutputViolation } from "./story-output-guard.js";
 import {readStoryReplyReview} from "./story-reply-review.js";
 import { parseGroupSceneVerificationResponse } from "./group-scene-verification.js";
@@ -3387,7 +3387,7 @@ async function generateReply(character, story, groupPlan, phase = "first", story
   const storyRecallEvidence = mergeStoryRecallEvidence(archivedFactContext, previousStoryEvidence);
 
 const antiRepetitionContext = buildAntiRepetitionContext(history, story.characters, character.id);
-const followUpContinuityContext = buildStoryFollowUpContext(history, character, playerName);
+const followUpContinuityContext = [buildStoryFollowUpContext(history, character, playerName), buildOrdinaryConversationContinuityRules(story)].filter(Boolean).join("\n\n");
 const characterById = new Map(story.characters.map((item) => [String(item.id), item]));
 const relationLines = [
   ...outgoingRelations.map((row) => {
@@ -4102,7 +4102,7 @@ async function generateRequiredCharacterReply(character, story, playerName, same
     ? formatStoryTranscript(history, story.characters, playerName)
     : "История только началась.";
   const latestUserInstruction = [...history].reverse().find((message) => message.role === "user")?.content || "";
-  const followUpContinuityContext = buildStoryFollowUpContext(history, character, playerName);
+  const followUpContinuityContext = [buildStoryFollowUpContext(history, character, playerName), buildOrdinaryConversationContinuityRules(story)].filter(Boolean).join("\n\n");
   const sceneInstructionContext = [
     sceneVoiceFormat(character.name,Boolean(story._sceneRosterAuthority&&story.characters.length>1)),
     recentAuthorDirections(history),

@@ -12,6 +12,11 @@ export function buildConversationContinuityRules() {
   ].join("\n");
 }
 
+export function buildOrdinaryConversationContinuityRules(story) {
+  if (story?.adult_mode !== false) return "";
+  return "В обычном бытовом и социальном общении учитывай последовательность реплик и подтверждённых действий всех участников, в том числе собственных. Помни, кто что сказал, сделал и пообещал; реагируй на слова и поступки друг друга, сохраняй согласованность места, времени и уже произошедших событий. Не придумывай за игрока его слова, решения, чувства или поступки. У каждого участника остаются самостоятельность, право на несогласие и личные границы.";
+}
+
 export function buildFollowUpContinuityContext({
   latestUserMessage = "",
   previousCharacterMessage = "",
