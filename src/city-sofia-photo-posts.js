@@ -143,6 +143,10 @@ const photos=Object.freeze({
     "victoria-shy":locationPhoto(true,"home","Виктория стеснительная","Смотрит вниз. В свитере.","victoria-shy",["home"],"v2-victoria"),
     "victoria-profile":locationPhoto(true,"home","Виктория профиль","Профиль. В пальто. Город.","victoria-profile",["street"],"v2-victoria"),
     "victoria-coffee":locationPhoto(true,"home","Виктория кофе","С телефоном. В кафе.","victoria-coffee",["cafe"],"v2-victoria"),
+    "victoria-bed-alone":locationPhoto(true,"home","Виктория спальня одна","Одна на кровати. В халате.","victoria-bed-alone",["home","homebedroom"],"v2-victoria"),
+    "victoria-sofia-together":locationPhoto(true,"home","Виктория София вместе","С Софией на кровати.","victoria-sofia-together",["home","homebedroom"],"v2-victoria"),
+    "victoria-bathroom":locationPhoto(true,"home","Виктория ванна","В ванной. В халате.","victoria-bathroom",["home","homebath"],"v2-victoria"),
+    "victoria-kitchen-new":locationPhoto(true,"home","Виктория кухня новая","На кухне. Готовит.","victoria-kitchen-new",["home","homekitchen"],"v2-victoria"),
     
     "sofia-shower":locationPhoto(true,"home","В душе","Мокрая.","sofia-shower",["home","shower"],"v2-shower"),
     "sofia-bath":locationPhoto(true,"home","В ванной","Пена.","sofia-bath",["home","bath"],"v2-bath"),
