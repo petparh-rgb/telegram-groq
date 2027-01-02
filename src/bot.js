@@ -3844,7 +3844,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     temperature: 0.65,
     // AI Horde enforces a 512-token free-response ceiling; other providers
     // can use the larger budget directly.
-    ...replyLimits(story.adult_mode ? 1400 : 900),
+    ...replyLimits(story.adult_mode ? 800 : 600),
   });
   logModelOutput("generateReply", completion);
   assertCompletionNotFiltered(completion, "generateReply");
@@ -3869,7 +3869,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
           },
         ],
         temperature: 0.55,
-        ...replyLimits(story.adult_mode ? 1400 : 900),
+        ...replyLimits(story.adult_mode ? 800 : 600),
       });
       logModelOutput(`generateReply continuation ${continuation + 1}`, continued);
       assertCompletionNotFiltered(continued, "generateReply continuation");
