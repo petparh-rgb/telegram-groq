@@ -8,7 +8,7 @@ const sofia="12345678-1234-1234-1234-123456789abc";
 const requestId="0123456789abcdef0123456789abcdef";
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
-function miniApp({enabled=true,loseWriteResponse=false,keys=false,recipientHere=true}={}) {
+function miniApp({enabled=true,loseWriteResponse=false,keys=false,recipientHere=true,keyRecipientId=sofia,keyRecipientName="София"}={}) {
   class Element {
     constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.events={};this.textContent="";this.hidden=false;this.disabled=false;}
     setAttribute(k,v){this.attrs[k]=String(v);}
@@ -24,7 +24,7 @@ function miniApp({enabled=true,loseWriteResponse=false,keys=false,recipientHere=
   const assetId="f".repeat(32);
   const journal=[],actions=[],calls=[];
   const commerce=()=>({revision,currency:"city_credits",playerId:"max",locationId:"cafe",
-    wallet:{balance,imbaEnabled:true,journal},contacts:[{id:sofia,name:"София",canReceiveKeys:recipientHere}],
+    wallet:{balance,imbaEnabled:true,journal},contacts:[{id:keyRecipientId,name:keyRecipientName,canReceiveKeys:recipientHere}],
     ...(keys?{inventory:{assets:[{id:assetId,sku:"car_business",name:"Автомобиль бизнес-класса",kind:"car",parkedAt:"resparking"}],
       assetGifts:giftStatus?[{assetId,id:"c".repeat(32),fromId:"max",toId:sofia,status:giftStatus,name:"Автомобиль бизнес-класса"}]:[]}}:{}),
     catalog:[{id:"coffee",name:"Кофе",price:200,locations:["cafe"]},{id:"delivery",name:"Доставка",price:150,locations:["online_market"]}],
@@ -125,4 +125,23 @@ test("keys appear only for a confirmed nearby resident, offer confirmation does 
   remote.click("commerce-nav","Вещи");
   assert.doesNotMatch(remote.display("commerce-content"),/Предложить ключи/);
   assert.match(remote.display("commerce-content"),/встретиться с получателем/);
+});
+
+test("Max opens owned car keys directly from the map and can choose a nearby Victoria",async()=>{
+  const victoria="5a373c5e-a9c2-4b4c-88ba-1276f7cc947e";
+  const mini=miniApp({keys:true,keyRecipientId:victoria,keyRecipientName:"Виктория"});
+  await flush();
+  assert.equal(mini.el("city-keys-open").hidden,false);
+  await mini.click("city-keys-open");
+  await flush();
+  assert.match(mini.display("commerce-content"),/Автомобили и ключи Макса/);
+  assert.match(mini.display("commerce-content"),/Автомобиль бизнес-класса/);
+  assert.match(mini.display("commerce-content"),/Виктория/);
+  assert.doesNotMatch(mini.display("commerce-content"),/Заказы|Вещи Макса/);
+  assert.equal(mini.actions.length,0);
+  mini.click("commerce-content","Предложить ключи");
+  assert.match(mini.display("commerce-confirm"),/после принятия/);
+  assert.equal(mini.actions.length,0);
+  await mini.click("commerce-confirm","Подтвердить");
+  assert.deepEqual(mini.actions,[{action:"car_gift",revision:4,payload:{kind:"offer",assetId:"f".repeat(32),recipientId:victoria}}]);
 });
