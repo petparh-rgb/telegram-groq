@@ -2,8 +2,11 @@ import {sofiaLivingLook,sofiaLivingRoom} from "./city-sofia-living-looks.js";
 import {isShowerAngle,showerRoom} from "./city-shower-scene.js";
 import {citySofiaId} from "./city-sofia-wardrobe.js";
 import {inspectCityImage} from "./city-image-storage.js";
+import {readFileSync} from "node:fs";
+import {cityVictoriaHouseholdWorldId} from "./city-victoria-household.js";
 
 export const sofiaDmitryBedroom = "homebedroom-sofia-dmitry-seated";
+export const sofiaVictoriaFamilyBedroom = "homebedroom-sofia-victoria-family";
 export const cityDmitryId = "f57c3695-86e0-4b86-aedc-1c8eb3152694";
 export const seatedSofiaBedroom = "homebedroom-sofia-seated";
 
@@ -31,6 +34,7 @@ export const cityVladId = "a06945e9-f483-4c2b-afdc-de9aff345243";
 export const cityArtemId = "0129819b-5b1b-4509-bca6-8b4fc08f99ca";
 export const bedroomStoryCompositions = Object.freeze({
   [sofiaDmitryBedroom]: Object.freeze([citySofiaId,cityDmitryId]),
+  [sofiaVictoriaFamilyBedroom]: Object.freeze([citySofiaId,"5a373c5e-a9c2-4b4c-88ba-1276f7cc947e"]),
   [seatedSofiaBedroom]: Object.freeze([citySofiaId]),
   "homebedroom-victoria-lace": Object.freeze(["5a373c5e-a9c2-4b4c-88ba-1276f7cc947e"]),
   [sofiaArtemBedroom]: Object.freeze([citySofiaId,cityArtemId]),
@@ -50,6 +54,14 @@ export function cityCompositionCast(key){
 
 export async function readCityStoryComposition(db,worldId,composition=seatedSofiaBedroom){
   if(!cityCompositionRoom(composition))return null;
+  if(composition===sofiaVictoriaFamilyBedroom){
+    if(worldId!==cityVictoriaHouseholdWorldId)return null;
+    try{
+      const bytes=readFileSync(new URL("../data/city-family-art/sofia-victoria-bedroom.webp",import.meta.url));
+      const {contentType}=inspectCityImage(bytes);
+      return contentType==="image/webp"&&bytes.length<=487500?{bytes,contentType,composition}:null;
+    }catch{return null;}
+  }
   try{
     const rows=await db("city_story_compositions",{world_id:"eq."+worldId,
       composition_key:"eq."+composition,select:"world_id,composition_key,data_base64",limit:"2"});

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {once} from "node:events";
 import {resolveCityStoryStage,readCityStoryLocation,readCityStoryStage} from "../src/city-story-stage.js";
-import {sofiaArtemBedroom,sofiaArtemVladBedroom,cityArtemId,cityVladId} from "../src/city-story-compositions.js";
+import {sofiaArtemBedroom,sofiaArtemVladBedroom,cityArtemId,cityVladId,sofiaVictoriaFamilyBedroom,readCityStoryComposition} from "../src/city-story-compositions.js";
 import {citySofiaId} from "../src/city-sofia-wardrobe.js";
 import {createCityMiniHandler} from "../src/city-mini-server.js";
 import {createHealthServer} from "../src/health-server.js";
@@ -230,4 +230,23 @@ test("Sofia and Artem get their own bedroom photo only for the exact pair, even 
   members=[cityVladId,citySofiaId,cityArtemId];
   afterImage=()=>{members.push("fourth");};
   assert.deepEqual(await lookup(sofiaArtemVladBedroom),file);
+});
+
+test("family portrait is restricted to the exact Sofia and Victoria cast in the confirmed bedroom",async()=>{
+ const victoria="5a373c5e-a9c2-4b4c-88ba-1276f7cc947e",familyWorld="d6fa98a8-6e95-4c4d-aee0-c7ef35d40401";
+ let cast=[citySofiaId,victoria],room="homebedroom",active=id;
+ const story={...raw,world_id:familyWorld,title:"Семейный разговор — София и Виктория",scene:"Локация: Спальня. Обычный семейный разговор дома."};
+ const db=async(table,q)=>{
+  if(table==="stories")return [story];
+  if(table==="bot_city_positions")return [{world_id:familyWorld,location_id:room}];
+  if(table==="story_characters")return cast.map(character_id=>({story_id:id,character_id}));
+  if(table==="city_story_compositions")throw Error("family artwork must use its scoped bundled file");
+  return [];
+ };
+ const read=()=>readCityStoryStage({db,worldId:familyWorld,chatId:String(user),storyId:id,expectedLocationId:"homebedroom",requestedComposition:sofiaVictoriaFamilyBedroom,readActiveId:async()=>active,readBackdrop:async()=>file});
+ assert.equal((await read())?.composition,sofiaVictoriaFamilyBedroom);
+ assert.equal(await readCityStoryComposition(db,worldId,sofiaVictoriaFamilyBedroom),null);
+ cast=[citySofiaId];assert.equal((await read())?.composition,undefined);
+ cast=[citySofiaId,victoria,cityArtemId];assert.equal((await read())?.composition,undefined);
+ cast=[citySofiaId,victoria];active="other";assert.equal((await read())?.composition,undefined);
 });
