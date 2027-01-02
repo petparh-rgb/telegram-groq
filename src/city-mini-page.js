@@ -4772,7 +4772,7 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
         if(living)stage.setAttribute("data-living-photo","");
         if(frame.composition===seatedDuoBedroom)stage.dataset.layout="bedroom-duo-seated";
         if(frame.composition===familyBedroom)stage.dataset.layout="bedroom-duo";
-        bg.alt=frame.composition===familyBedroom?"София и Виктория рядом в спальне, держатся за руки":frame.composition===seatedDuoBedroom?"София и Дмитрий сидят рядом на краю кровати":living?living[2]:Object.hasOwn(showerViews,frame.composition)?"София после душа: "+showerViews[frame.composition]:frame.composition===trioBedroom?"София, Артём и Влад разговаривают в спальне":Object.hasOwn(bedroomMoments,frame.composition)?bedroomMoments[frame.composition]:frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
+        bg.alt=frame.composition===familyBedroom?"София и Виктория отдыхают на кровати и нежно обнимаются":frame.composition===seatedDuoBedroom?"София и Дмитрий сидят рядом на краю кровати":living?living[2]:Object.hasOwn(showerViews,frame.composition)?"София после душа: "+showerViews[frame.composition]:frame.composition===trioBedroom?"София, Артём и Влад разговаривают в спальне":Object.hasOwn(bedroomMoments,frame.composition)?bedroomMoments[frame.composition]:frame.composition===pairBedroom?"София на кровати и Артём в кресле в спальне":"София в домашней одежде сидит на кровати";
         stage.dataset.framing=frame.composition;
         byId("city-story-stage-place").textContent=place.name;
         stage.hidden=false;showNearbySpeaker(null);
