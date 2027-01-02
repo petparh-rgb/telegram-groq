@@ -123,6 +123,8 @@ const photos=Object.freeze({
     "victoria-blonde":locationPhoto(true,"home","Виктория","Блондинка. Хвост. Бежевый костюм.","victoria-blonde",["home"],"v2-victoria"),
     "sofia-victoria-69-1":locationPhoto(true,"home","69 поза 1","София и Виктория. Интимная поза.","sofia-victoria-69-1",["home","homebedroom"],"v2-69"),
     "sofia-victoria-69-2":locationPhoto(true,"home","69 поза 2","София и Виктория. На кровати.","sofia-victoria-69-2",["home","homebedroom"],"v2-69"),
+    "victoria-gentle1":locationPhoto(true,"home","Виктория нежная 1","В халате. Нежная.","victoria-gentle1",["home","homebedroom"],"v2-victoria"),
+    "victoria-gentle2":locationPhoto(true,"home","Виктория нежная 2","В платье. Нежная.","victoria-gentle2",["home"],"v2-victoria"),
     
     "sofia-shower":locationPhoto(true,"home","В душе","Мокрая.","sofia-shower",["home","shower"],"v2-shower"),
     "sofia-bath":locationPhoto(true,"home","В ванной","Пена.","sofia-bath",["home","bath"],"v2-bath"),
