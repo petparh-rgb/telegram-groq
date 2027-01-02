@@ -1128,6 +1128,16 @@ const rankCityPhoneContacts=${rankCityPhoneContacts.toString()};
   }
   // Outfit art revision: Sofia studio face 23. Refresh already loaded sprite images.
   function pictureForCityCharacter(person,frame,change,location,turned=false,override,unavailable){
+    // Victoria's verified profile photo is the avatar, not the legacy full-body sprite.
+    if(frame==="head"&&(person?.characterId||person?.id)===victoriaId&&override===undefined){
+      if(!hasCityIdentity()){unavailable?.();return;}
+      const portrait=data?.characters?.find(c=>c.characterId===victoriaId)?.portraitUrl;
+      if(typeof portrait!=="string"||!portrait.startsWith("https://")){unavailable?.();return;}
+      const img=element("img",null,"city-cutout city-cutout-head");
+      img.alt="";img.decoding="async";img.style.objectPosition="50% 50%";img.src=portrait;
+      change(img);return;
+    }
+
 
     const kiraHead=frame==="head"&&(person?.characterId||person?.id)===phonePins[1];
     const kiraProfile=(person?.characterId||person?.id)===phonePins[1]&&override===${JSON.stringify(kiraProfileLook)};
