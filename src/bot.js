@@ -3837,6 +3837,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     { role: "user", content: [phaseInstruction,sceneVoiceFormat(character.name,Boolean(story._sceneRosterAuthority&&story.characters.length>1))].filter(Boolean).join("\n") + "\nВАЖНО: Реагируй на последнее сообщение. Если Макс попросил что-то сделать — делай ЭТО. Не игнорируй. Не говори «давай вернёмся к тому о чём говорили».\n"+(String(character.name).toLowerCase().includes("виктория")?"ВИКТОРИЯ НЕЖНАЯ: Ты нежная, ласковая, мягкая. Не используй мат: «блядь», «сука», «пизда», «хуй». Можно: «член», «яйца», «киска». Говори мягко: «солнышко», «любимая», «милый».\n":"")+"Пиши только новый вклад персонажа "+character.name+". Реплики других участников, в том числе уже сохранённые в этом ходу, не являются твоими и не требуют пересказывать их от своего лица." },
   ];
   const replyLimits = createStoryReplyLimits({ ordinary: !story.adult_mode });
+  const genStart = performance.now();
   let completion = await groq.chat.completions.create({
     model: "qwen/qwen3.8-27b",
     messages: replyMessages,
@@ -3847,6 +3848,7 @@ ${story.adult_mode && isSofia ? sofiaLearningPrompt : ""}
     ...replyLimits(story.adult_mode ? 800 : 600),
   });
   logModelOutput("generateReply", completion);
+  console.log("GENERATION TIME:", Math.round(performance.now() - genStart), "ms");
   assertCompletionNotFiltered(completion, "generateReply");
 
   let answer = completion.choices[0]?.message?.content?.trim() || "";
