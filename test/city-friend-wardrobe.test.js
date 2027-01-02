@@ -17,7 +17,7 @@ test("confirmed gym rooms and night venues choose a friend's matching outfit",()
   assert.equal(defaultCityFriendLook(cityFriendWardrobe,"sof",getCityLocation("gym")),null);
 });
 
-test("six transparent assets are distinct and character scoped",()=>{
+test("wardrobe assets are distinct and character scoped",()=>{
   const seen=[];
   for(const [id,wardrobe] of Object.entries(cityFriendWardrobe)){
     assert.equal(hasCityCharacterCutout(id),true);
@@ -31,4 +31,16 @@ test("six transparent assets are distinct and character scoped",()=>{
       seen.push(asset.bytes);
     }
   }
+});
+
+test("Victoria has her own transparent home cutout rather than the city suit in the bedroom",()=>{
+  const victoria="5a373c5e-a9c2-4b4c-88ba-1276f7cc947e";
+  for(const place of [getCityLocation("home"),getCityLocation("homebedroom"),{id:"homebedroom"},{id:"homebedroom",parent:"home"}]){
+    assert.equal(defaultCityFriendLook(cityFriendWardrobe,victoria,place),"victoria-home");
+  }
+  const home=cityCharacterCutout(victoria,"victoria-home"),city=cityCharacterCutout(victoria,"victoria-city");
+  assert.ok(home);
+  assert.notDeepEqual(home.bytes,city.bytes);
+  assert.deepEqual(cityCharacterCutout(victoria).bytes,home.bytes);
+  assert.equal(defaultCityFriendLook(cityFriendWardrobe,victoria,getCityLocation("cafe")),"victoria-city");
 });
